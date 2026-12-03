@@ -532,7 +532,9 @@ export async function renderAdmin(P, ui) {
         <div class="acts">
           <button class="btn" data-rpc="start_draft">Iniciar</button><button class="btn ghost" data-rpc="pause_draft">Pausar</button><button class="btn ghost" data-rpc="resume_draft">Reanudar</button>
           <button class="btn ghost" data-rpc="force_auto_pick">Forzar autopick</button><button class="btn ghost" data-rpc="undo_last_pick">Deshacer ultimo pick</button><button class="btn ghost" data-rpc="finish_draft">Terminar</button>
-          <button class="btn" data-rpc="export_draft_to_rosters">Pasar picks a rosters</button><button class="btn danger" data-rpc="reset_draft">Reiniciar draft</button></div></div>
+          <button class="btn" data-rpc="export_draft_to_rosters">Pasar picks a rosters</button><button class="btn danger" data-rpc="reset_draft">Reiniciar draft</button></div>
+        <div class="acts" style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)"><button class="btn ghost" data-rpc="simulate_draft">🎲 Simular draft completo</button>
+          <span class="hint">Hace todos los picks que faltan: cada equipo elige Pokémon disponibles (sin repetidos) con sus puntos, sin pasarse del presupuesto. Para probar; se deshace con "Reiniciar draft".</span></div></div>
       <div class="card-a"><h3>Calendario</h3><p class="hint">El calendario de la temporada se genera en la pestana <b>Calendario</b>.</p></div></div>`
     const ol = body.querySelector("#dOrd")
     body.onclick = async e => {
@@ -544,8 +546,9 @@ export async function renderAdmin(P, ui) {
         if (b.id === "dRand") { [...ol.children].sort(() => Math.random() - .5).forEach(x => ol.appendChild(x)); return }
         if (b.id === "dSave") { await rpc("set_draft_order", { p_season_id: sid, p_team_ids: [...ol.children].map(x => x.dataset.id) }); toast("Orden guardado.") }
         if (b.dataset.rpc) {
-          if (["reset_draft", "export_draft_to_rosters"].includes(b.dataset.rpc) && !confirm(b.dataset.rpc === "reset_draft" ? "Esto borra todos los picks. ¿Seguir?" : "Esto reemplaza los rosters de la temporada con los picks. ¿Seguir?")) return
-          const r = await rpc(b.dataset.rpc, {}); toast(b.dataset.rpc === "undo_last_pick" ? `Se deshizo el pick de ${r}. El draft quedo en pausa: reanudalo cuando quieras.` : "Listo."); reload()
+          if (["reset_draft", "export_draft_to_rosters", "simulate_draft"].includes(b.dataset.rpc) && !confirm({ reset_draft: "Esto borra todos los picks. ¿Seguir?", export_draft_to_rosters: "Esto reemplaza los rosters de la temporada con los picks. ¿Seguir?", simulate_draft: "Se van a hacer todos los picks que faltan de forma automatica y el draft quedara terminado. ¿Seguir?" }[b.dataset.rpc])) return
+          b.disabled = true
+          const r = await rpc(b.dataset.rpc, {}); toast(b.dataset.rpc === "undo_last_pick" ? `Se deshizo el pick de ${r}. El draft quedo en pausa: reanudalo cuando quieras.` : b.dataset.rpc === "simulate_draft" ? `Draft simulado: ${r} picks. Revisalo en la pagina del Draft.` : "Listo."); reload()
         }
       } catch (err) { fail(err) }
     }
