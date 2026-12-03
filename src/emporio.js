@@ -63,7 +63,8 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": 
 const svg = (inner, size, sw = 2) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`
 const catIcon = (cat, size = 16) => svg(CATS[cat]?.icon || "", size)
 const def = id => P.CARD_DEFS.find(d => d.id === id)
-const price = t => P.RULES["card_price_t" + t]
+const tierPrice = t => P.RULES["card_price_t" + t]
+const price = (cat, t) => { const v = (P.RULES.pack_prices || {})[cat + "|" + t]; return v === undefined || v === null || v === "" ? tierPrice(t) : +v }
 const teamOf = id => P.TEAMS.find(t => t.id === id)
 const slug = t => t ? t.n.toLowerCase().replace(/\s+/g, "-") : ""
 const myTeamId = () => P.TEAMS[P.ME]?.id
@@ -194,7 +195,7 @@ export function renderEmporio() {
   const earn = `${R.coins_loss_close != null && R.coins_loss_close !== R.coins_per_series_loss ? `${coins(R.coins_per_series_loss)} si pierdes 2-0 y ${coins(R.coins_loss_close)} si pierdes 2-1` : `${coins(R.coins_per_series_loss)} por serie perdida`}${R.coins_per_game_loss ? ` + ${coins(R.coins_per_game_loss)} por game perdido` : ""}`
   const products = ORDER.flatMap(k => [1, 2, 3].map(t => {
     const n = active.filter(d => d.category === k && d.tier === t).length; if (!n) return ""
-    const p = price(t), why = !me ? "" : hand.length >= max ? "Mano llena" : P.MY_COINS < p ? "No te alcanza" : ""
+    const p = price(k, t), why = !me ? "" : hand.length >= max ? "Mano llena" : P.MY_COINS < p ? "No te alcanza" : ""
     return `<div class="emp-prod" data-fcat="${k}" data-ftier="${t}" style="--cc:${CATS[k].color}">
       <div class="emp-prod-art"><div class="emp-stack">${cardBack(k, t)}</div></div>
       <div class="emp-prod-info"><span class="label">${CATS[k].name}</span><h3>Tier ${ROMAN[t]}</h3><small class="emp-tn">${TIER_NAME[t]}</small>
@@ -211,7 +212,7 @@ export function renderEmporio() {
       <div class="emp-fgroup"><span class="label">Tier</span>${chip("tier", "all", "Todos")}${[1, 2, 3].map(t => chip("tier", String(t), `Tier ${ROMAN[t]}`)).join("")}</div></div></div>
     <div class="wrap s-body emp-body">
       ${open() && P.USER && !me ? `<p class="hint">Tu cuenta no tiene equipo en esta temporada, así que no puedes comprar.</p>` : ""}
-      <section class="emp-sec" data-fsec><div class="emp-sec-h"><h2>Sobres</h2><span class="label">Precio por tier: I ${price(1)} · II ${price(2)} · III ${price(3)}</span></div>
+      <section class="emp-sec" data-fsec><div class="emp-sec-h"><h2>Sobres</h2><span class="label">Cada sobre trae 1 carta al azar</span></div>
         <div class="emp-prods">${products}</div></section>
       ${R.rest_enabled || R.revive_price != null ? reviveSec(me) : ""}
       ${me && (hand.length || myUsed().length) ? `<section class="emp-sec"><div class="emp-sec-h"><h2>Tu mano</h2><span class="label">Usa 1 por jornada · todos la verán</span></div>
@@ -255,7 +256,7 @@ async function buyRevive() {
 }
 
 async function buy(cat, tier) {
-  const c = CATS[cat], p = price(tier)
+  const c = CATS[cat], p = price(cat, tier)
   const a = await askBuy({ color: c.color, kicker: `${c.name} · Tier ${ROMAN[tier]}`, title: "¿Abrir un sobre?",
     html: `<div class="emp-ask-row"><div class="emp-ask-pack">${packHtml(cat, tier)}</div><div><p>Te toca <b>una carta al azar</b> de ${esc(c.name)} tier ${ROMAN[tier]}.</p>
       <p class="emp-ask-price"><span class="num">${p}</span> monedas</p><p class="hint">Tienes ${P.MY_COINS}. Te quedarían ${P.MY_COINS - p}.</p></div></div>`, ok: `Comprar por ${p}` })

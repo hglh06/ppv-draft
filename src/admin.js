@@ -651,6 +651,12 @@ export async function renderAdmin(P, ui) {
           <label class="fld"><span>Precio de la Poción (vacío = todavía no se vende)</span><input name="revive_price" type="number" min="0" value="${settings.revive_price ?? ""}"></label>
           <label class="fld"><span>Pociones máximo por equipo (vacío = sin tope)</span><input name="revive_max_per_team" type="number" min="0" value="${settings.revive_max_per_team ?? ""}"></label>
         </div>
+        <h3 style="margin-top:18px">Precio de cada sobre</h3>
+        <p class="hint">Si dejas un sobre vacío, cuesta lo mismo que su tier (arriba). Los sobres sin cartas activas no aparecen en el Emporio.</p>
+        <div class="tbl-wrap"><table class="tbl pk-prices"><thead><tr><th>Tipo</th><th>Tier I</th><th>Tier II</th><th>Tier III</th></tr></thead><tbody>
+          ${Object.keys(CATN).map(c => `<tr><td>${CATN[c]}</td>${[1, 2, 3].map(t => { const n = defs.filter(d => d.active && d.category === c && d.tier === t).length, v = (settings.pack_prices || {})[c + "|" + t]
+            return `<td><input class="inp" type="number" min="0" data-pp="${c}|${t}" value="${v ?? ""}" placeholder="${settings["card_price_t" + t] ?? ""}" style="width:80px"><small class="hint" style="display:block">${n ? `${n} carta${n === 1 ? "" : "s"}` : "sin cartas"}</small></td>` }).join("")}</tr>`).join("")}
+        </tbody></table></div>
         <div class="acts"><button class="btn" id="kSave">Guardar reglas</button><button class="btn ghost" id="kDeal">Repartir cartas iniciales</button></div>
         <p class="hint">"Repartir cartas iniciales" da a cada equipo inscrito ${settings.cards_starting ?? 2} cartas tier I al azar. A quien ya recibio las suyas no le vuelve a dar.</p></div>
       <div class="card-a" style="border-color:var(--azul)"><h3>Monedas por pronosticos</h3>
@@ -709,7 +715,8 @@ export async function renderAdmin(P, ui) {
             coins_per_series_loss: n("coins_per_series_loss"), coins_per_game_loss: n("coins_per_game_loss"),
             coins_loss_close: f("coins_loss_close").value === "" ? null : n("coins_loss_close"),
             cards_max_hand: Math.max(1, n("cards_max_hand")), cards_starting: n("cards_starting"),
-            revive_price: f("revive_price").value === "" ? null : n("revive_price"), revive_max_per_team: f("revive_max_per_team").value === "" ? null : n("revive_max_per_team") }
+            revive_price: f("revive_price").value === "" ? null : n("revive_price"), revive_max_per_team: f("revive_max_per_team").value === "" ? null : n("revive_max_per_team"),
+            pack_prices: Object.fromEntries([...body.querySelectorAll("[data-pp]")].filter(i => i.value !== "").map(i => [i.dataset.pp, Math.max(0, parseInt(i.value, 10) || 0)])) }
           const { error } = settings.id ? await supabase.from("league_settings").update(row).eq("id", settings.id) : await supabase.from("league_settings").insert({ ...row, season_id: sid })
           if (error) throw error
           refreshSite("Reglas del Emporio guardadas.")
