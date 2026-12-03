@@ -187,7 +187,8 @@ export async function renderAdmin(P, ui) {
         if (b.dataset.ar) {
           const r = await rpc("approve_report", { p_report_id: b.dataset.ar })
           const esc_ = r?.escapes || []
-          toast(esc_.length ? `Aprobado. Se escaparon: ${esc_.map(x => x.pokemon + " (" + x.faints + " faints)").join(", ")}` : "Reporte aprobado.")
+          const rest_ = r?.rests || []
+          toast(["Reporte aprobado.", esc_.length ? `Se escaparon: ${esc_.map(x => x.pokemon + " (" + x.faints + " faints)").join(", ")}.` : "", rest_.length ? `A descansar: ${rest_.map(x => x.pokemon).join(", ")}.` : ""].filter(Boolean).join(" "))
         }
         if (b.dataset.rr) { await rpc("reject_report", { p_report_id: b.dataset.rr }); toast("Reporte rechazado.") }
         if (b.dataset.at) {
@@ -257,6 +258,15 @@ export async function renderAdmin(P, ui) {
         <label class="fld chk"><input name="faint_reset_on_transfer" type="checkbox" ${settings.faint_reset_on_transfer !== false ? "checked" : ""}><span>Reiniciar el contador si cambia de equipo</span></label>
         <label class="fld chk"><input name="faint_in_playoffs" type="checkbox" ${settings.faint_in_playoffs ? "checked" : ""}><span>Contar tambien en playoffs</span></label>
       </div></div>
+      <div class="card-a" style="border-color:var(--azul)"><h3>Descanso de Pokemon</h3>
+      <p class="hint">Cuando un Pokemon llega a cierto numero de games jugados o de faints, descansa: se pierde las siguientes series de su equipo y despues vuelve con el contador en 0. Tambien vuelve a 0 si cambia de equipo. Deja vacio el limite que no quieras usar. Se revisa al aprobar cada reporte y no deja reportar una serie con un Pokemon que esta descansando.</p>
+      <div class="fgrid">
+        <label class="fld chk"><input name="rest_enabled" type="checkbox" ${settings.rest_enabled ? "checked" : ""}><span>Activar el descanso en esta temporada</span></label>
+        <label class="fld"><span>Descansa despues de X games jugados (vacio = no)</span><input name="rest_after_games" type="number" min="1" value="${settings.rest_after_games ?? ""}"></label>
+        <label class="fld"><span>Descansa despues de X faints (vacio = no)</span><input name="rest_after_faints" type="number" min="1" value="${settings.rest_after_faints ?? ""}"></label>
+        <label class="fld"><span>Series que descansa</span><input name="rest_series" type="number" min="1" value="${settings.rest_series ?? 1}"></label>
+        <label class="fld chk"><input name="rest_in_playoffs" type="checkbox" ${settings.rest_in_playoffs ? "checked" : ""}><span>Contar y descansar tambien en playoffs</span></label>
+      </div></div>
       <div class="card-a" style="border-color:var(--volt)"><h3>Pokemon repetidos y starters</h3>
       <p class="hint">Repetidos: un Pokemon puede estar en varios equipos; cada copia extra cuesta su precio mas un sobrecosto (copias y sobrecosto se definen por Pokemon en "Pool y precios"). Starter: cada equipo marca sus starters antes de la fase regular y esos no se escapan.</p>
       <div class="fgrid">
@@ -284,6 +294,13 @@ export async function renderAdmin(P, ui) {
       row.faint_limit = fl === "" ? null : +fl
       row.faint_reset_on_transfer = body.querySelector('[name="faint_reset_on_transfer"]').checked
       row.faint_in_playoffs = body.querySelector('[name="faint_in_playoffs"]').checked
+      row.rest_enabled = body.querySelector('[name="rest_enabled"]').checked
+      const rg = body.querySelector('[name="rest_after_games"]').value, rf = body.querySelector('[name="rest_after_faints"]').value
+      row.rest_after_games = rg === "" ? null : Math.max(1, +rg)
+      row.rest_after_faints = rf === "" ? null : Math.max(1, +rf)
+      row.rest_series = Math.max(1, +body.querySelector('[name="rest_series"]').value || 1)
+      row.rest_in_playoffs = body.querySelector('[name="rest_in_playoffs"]').checked
+      if (row.rest_enabled && row.rest_after_games == null && row.rest_after_faints == null) return toast("Para activar el descanso pon un limite de games o de faints.")
       row.allow_duplicates = body.querySelector('[name="allow_duplicates"]').checked
       row.starters_per_team = +body.querySelector('[name="starters_per_team"]').value || 0
       const mc = body.querySelector('[name="max_copies_per_team"]').value
@@ -501,6 +518,7 @@ export async function renderAdmin(P, ui) {
     const bal = tid => led.filter(l => l.team_id === tid).reduce((x, l) => x + l.delta, 0)
     const SRC = { start: "Inicial", shop: "Comprada", admin: "Dada por admin" }
     const num = (n, v, min = 0) => `<input name="${n}" type="number" min="${min}" value="${v ?? ""}">`
+    const tierRow = t => `<tr data-tier><td><input class="inp" type="number" min="0" max="100" data-tp value="${t.pct ?? ""}" style="width:90px"> %</td><td><input class="inp" type="number" min="0" data-tc value="${t.coins ?? ""}" style="width:80px"></td><td><button class="btn ghost sm" data-tdel>×</button></td></tr>`
     body.innerHTML = `<div class="adm">
       <div class="card-a" style="border-color:var(--volt)"><h3>Reglas del Emporio</h3>
         <p class="hint">Cada derrota da monedas (se suman solas al aprobar el resultado). Con ellas se compra a ciegas: el jugador elige tipo y tier y le toca una carta al azar de las activas. Los efectos los aplican tú y los jugadores al jugar.</p>
@@ -517,6 +535,17 @@ export async function renderAdmin(P, ui) {
         </div>
         <div class="acts"><button class="btn" id="kSave">Guardar reglas</button><button class="btn ghost" id="kDeal">Repartir cartas iniciales</button></div>
         <p class="hint">"Repartir cartas iniciales" da a cada equipo inscrito ${settings.cards_starting ?? 2} cartas tier I al azar. A quien ya recibio las suyas no le vuelve a dar.</p></div>
+      <div class="card-a" style="border-color:var(--azul)"><h3>Monedas por pronosticos</h3>
+        <p class="hint">Al terminar todas las series de una jornada, cada equipo cobra segun el porcentaje de pronosticos que acerto esa jornada. Se toma el rango mas alto que alcance. Su propia serie no cuenta. Si una serie se atrasa, puedes pagar la jornada a mano; cuando se complete, se vuelve a calcular sola.</p>
+        <div class="fgrid">
+          <label class="fld chk"><input name="pred_coins_enabled" type="checkbox" ${settings.pred_coins_enabled ? "checked" : ""}><span>Dar monedas por pronosticos</span></label>
+          <label class="fld"><span>Minimo de pronosticos en la jornada para cobrar</span>${num("pred_min_picks", settings.pred_min_picks ?? 4, 1)}</label>
+        </div>
+        <div class="atbl-w" style="margin-top:12px"><table class="atbl" id="kTiers"><thead><tr><th>Desde (% de aciertos)</th><th>Monedas</th><th></th></tr></thead><tbody>
+        ${(settings.pred_coin_tiers?.length ? settings.pred_coin_tiers : [{ pct: 50, coins: 1 }, { pct: 75, coins: 2 }, { pct: 100, coins: 3 }]).slice().sort((a, b) => a.pct - b.pct).map(tierRow).join("")}
+        </tbody></table></div>
+        <div class="acts"><button class="btn ghost sm" id="kTierAdd">+ Agregar rango</button><button class="btn" id="kPredSave">Guardar pronosticos</button>
+          <span style="margin-left:auto;display:flex;gap:8px;align-items:center"><input id="kPredWeek" class="inp" type="number" min="1" style="width:110px" placeholder="Jornada"><button class="btn ghost sm" id="kPredPay">Pagar jornada</button></span></div></div>
       <div class="card-a"><h3>Equipos</h3>
         <div class="atbl-w"><table class="atbl"><thead><tr><th>Equipo</th><th>Monedas</th><th>En la mano</th><th>Usadas</th><th>Ajustar monedas</th></tr></thead><tbody>
         ${st.map(x => { const tid = x.team_id, h = hand.filter(c => c.team_id === tid)
@@ -564,6 +593,22 @@ export async function renderAdmin(P, ui) {
           const { error } = settings.id ? await supabase.from("league_settings").update(row).eq("id", settings.id) : await supabase.from("league_settings").insert({ ...row, season_id: sid })
           if (error) throw error
           refreshSite("Reglas del Emporio guardadas.")
+        }
+        if (b.id === "kTierAdd") { body.querySelector("#kTiers tbody").insertAdjacentHTML("beforeend", tierRow({ pct: "", coins: "" })); return }
+        if (b.dataset.tdel !== undefined) { b.closest("tr").remove(); return }
+        if (b.id === "kPredSave") {
+          const tiers = [...body.querySelectorAll("#kTiers tr[data-tier]")].map(tr => ({ pct: parseFloat(tr.querySelector("[data-tp]").value), coins: parseInt(tr.querySelector("[data-tc]").value, 10) }))
+            .filter(t => !isNaN(t.pct) && !isNaN(t.coins)).map(t => ({ pct: Math.min(100, Math.max(0, t.pct)), coins: Math.max(0, t.coins) })).sort((a, b) => a.pct - b.pct)
+          if (new Set(tiers.map(t => t.pct)).size !== tiers.length) return toast("Hay dos rangos con el mismo porcentaje.")
+          const row = { pred_coins_enabled: body.querySelector('[name="pred_coins_enabled"]').checked, pred_min_picks: Math.max(1, parseInt(body.querySelector('[name="pred_min_picks"]').value, 10) || 1), pred_coin_tiers: tiers }
+          const { error } = settings.id ? await supabase.from("league_settings").update(row).eq("id", settings.id) : await supabase.from("league_settings").insert({ ...row, season_id: sid })
+          if (error) throw error
+          refreshSite("Monedas por pronosticos guardadas.")
+        }
+        if (b.id === "kPredPay") {
+          const w = parseInt(body.querySelector("#kPredWeek").value, 10); if (!w) return toast("Escribe la jornada.")
+          if (!confirm(`¿Pagar las monedas de pronosticos de la jornada ${w}? Se recalcula si ya se habia pagado.`)) return
+          const n = await rpc("admin_pay_pred_coins", { p_season: sid, p_week: w }); toast(n ? `${n} equipos cobraron.` : "Nadie alcanzo un rango (o el Emporio o los pronosticos estan apagados)."); cardsTab()
         }
         if (b.id === "kDeal") {
           if (!confirm("¿Repartir las cartas iniciales a todos los equipos inscritos?")) return

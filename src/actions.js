@@ -83,11 +83,13 @@ function openReport(matchId) {
   const A = team(p.a), B = team(p.b), BO = P.RULES.best_of || 3
   const sideTbl = (ti, key) => {
     const mons = roster(ti).map(r => r[0])
+    const tid = team(ti).id, rests = P.RULES.rest_enabled ? (P.RESTS || []).filter(x => x.team_id === tid && x.resting) : []
+    const off = n => rests.some(x => x.pokemon_name === n)
     return `<div class="rp-side" style="--c:${P.CONF[team(ti).c].v}"><h4>${esc(team(ti).n)}</h4>
       <table class="rp-tbl"><thead><tr><th>Pokemon</th>${Array.from({ length: BO }, (_, g) => `<th colspan="3">Juego ${g + 1}</th>`).join("")}</tr>
       <tr><th></th>${Array.from({ length: BO }, () => `<th title="Jugo">✓</th><th title="KOs">K</th><th title="Faints">D</th>`).join("")}</tr></thead>
-      <tbody>${mons.map(n => `<tr><td>${esc(n)}</td>${Array.from({ length: BO }, (_, g) =>
-        `<td><input type="checkbox" data-s="${key}" data-n="${esc(n)}" data-g="${g}" data-f="in"></td><td><input type="number" min="0" max="6" value="0" data-s="${key}" data-n="${esc(n)}" data-g="${g}" data-f="k"></td><td><input type="number" min="0" max="1" value="0" data-s="${key}" data-n="${esc(n)}" data-g="${g}" data-f="d"></td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+      <tbody>${mons.map(n => { const d = off(n) ? " disabled" : ""; return `<tr${d ? ' class="resting" title="Esta descansando: no puede jugar esta serie"' : ""}><td>${esc(n)}${d ? ' <span class="pill warn">Descansa</span>' : ""}</td>${Array.from({ length: BO }, (_, g) =>
+        `<td><input type="checkbox" data-s="${key}" data-n="${esc(n)}" data-g="${g}" data-f="in"${d}></td><td><input type="number" min="0" max="6" value="0" data-s="${key}" data-n="${esc(n)}" data-g="${g}" data-f="k"${d}></td><td><input type="number" min="0" max="1" value="0" data-s="${key}" data-n="${esc(n)}" data-g="${g}" data-f="d"${d}></td>`).join("")}</tr>` }).join("")}</tbody></table></div>`
   }
   const m = modal(`<div class="label">Semana ${p.w} · Reportar serie</div><h2>${esc(A.n)} vs ${esc(B.n)}</h2>
     <div class="rp-grid">
@@ -95,7 +97,7 @@ function openReport(matchId) {
         <label class="fld"><span>Ganador juego ${g + 1}</span><select data-gw="${g}"><option value="">${g < 2 ? "Elige" : "No se jugo"}</option><option value="teamA">${esc(A.n)}</option><option value="teamB">${esc(B.n)}</option></select></label>
         <label class="fld"><span>Replay juego ${g + 1}</span><input type="url" data-gr="${g}" placeholder="https://youtu.be/..."></label>`).join("")}</div></div>
       ${sideTbl(p.a, "a")}${sideTbl(p.b, "b")}
-      <p class="hint" style="color:var(--mute)">Marca ✓ en cada juego en que salio el Pokemon y anota sus KOs (K) y si cayo (D). Los faints cuentan para la regla de escape${P.RULES.faint_limit ? ` (limite: ${P.RULES.faint_limit})` : ""}.</p>
+      <p class="hint" style="color:var(--mute)">Marca ✓ en cada juego en que salio el Pokemon y anota sus KOs (K) y si cayo (D). Los faints cuentan para la regla de escape${P.RULES.faint_limit ? ` (limite: ${P.RULES.faint_limit})` : ""}.${P.RULES.rest_enabled ? " Los games y faints tambien cuentan para el descanso; los que estan descansando no pueden jugar." : ""}</p>
       <div class="acts"><button class="btn" id="rpSend">Enviar reporte</button><span id="rpMsg"></span></div>
     </div>`, P.CONF[A.c].v)
   const el = m.el
@@ -154,6 +156,38 @@ function requestFA(name) {
   }
 }
 
+// ---------------- descanso ----------------
+function restRules() {
+  const R = P.RULES, parts = []
+  if (R.rest_after_games) parts.push(`${R.rest_after_games} games jugados`)
+  if (R.rest_after_faints) parts.push(`${R.rest_after_faints} faints`)
+  const n = R.rest_series || 1
+  return `Al llegar a ${parts.join(" o a ")} un Pokemon descansa ${n === 1 ? "la siguiente serie" : `las siguientes ${n} series`} de su equipo y despues vuelve con el contador en 0.${R.rest_in_playoffs ? "" : " En playoffs no cuenta."}`
+}
+function restCard(me) {
+  const R = P.RULES, rows = (P.RESTS || []).filter(x => x.team_id === me.id)
+    .sort((a, b) => (b.resting - a.resting) || (b.games_since - a.games_since) || (b.faints_since - a.faints_since))
+  const near = x => (R.rest_after_games && x.games_since >= R.rest_after_games - 1) || (R.rest_after_faints && x.faints_since >= R.rest_after_faints - 1)
+  const cnt = x => [R.rest_after_games ? `${x.games_since}/${R.rest_after_games} games` : "", R.rest_after_faints ? `${x.faints_since}/${R.rest_after_faints} faints` : ""].filter(Boolean).join(" · ")
+  return `<div class="m-card" style="--c:var(--azul)"><span class="label">Descanso</span><p>${restRules()}</p>
+    <div class="risk">${rows.map(x => `<div class="r ${x.resting || near(x) ? "hot" : ""}"><span style="min-width:140px">${esc(x.pokemon_name)}</span>
+      ${x.resting ? `<span class="pill warn">Descansa ${x.series_left === 1 ? "1 serie" : x.series_left + " series"}</span>` : `<b class="num" style="margin-left:auto">${cnt(x)}</b>`}</div>`).join("") || "<p>Tu roster esta vacio.</p>"}</div></div>`
+}
+
+// aviso en Pronosticos: cuanto se gana por acertar
+function predCoinsNote() {
+  const R = P.RULES
+  if (!R.cards_enabled || !R.pred_coins_enabled || P.IS_ARCHIVE) return
+  const tiers = (R.pred_coin_tiers || []).filter(t => t.coins > 0).slice().sort((a, b) => a.pct - b.pct)
+  const host = document.querySelector("#page-pronosticos .s-body"); if (!host || !tiers.length || host.querySelector(".pred-coins")) return
+  const mine = (P.MY_LEDGER || []).filter(l => /^pred_w/.test(l.reason))
+  const n = document.createElement("section"); n.className = "pred-coins"
+  n.innerHTML = `<div class="label">Premio en monedas del Emporio</div>
+    <div class="pc-tiers">${tiers.map(t => `<span><b>${t.pct}%</b> de aciertos <i>→</i> <b class="c">+${t.coins}</b> ${t.coins === 1 ? "moneda" : "monedas"}</span>`).join("")}</div>
+    <p>Se cobra al terminar cada jornada, con al menos ${R.pred_min_picks || 1} pronosticos. Tu propia serie no cuenta.${mine.length ? ` Llevas <b>${mine.reduce((s, l) => s + l.delta, 0)}</b> monedas ganadas pronosticando.` : ""} <a href="#emporio">Ir al Emporio</a></p>`
+  host.prepend(n)
+}
+
 // ---------------- Mi equipo: trades, faints, escapes ----------------
 async function mineExtras() {
   const host = document.querySelector("#page-mi-equipo .s-body"); if (!host || P.ME < 0) return
@@ -184,6 +218,7 @@ async function mineExtras() {
         ${lim ? `<p>Con <b>${lim} faints</b> un Pokemon se escapa y vuelve a waivers.${P.RULES.starters_per_team ? " Los starters no se escapan." : ""}</p><div class="risk">${faints.map(f => `<div class="r ${!f.is_starter && f.faints >= lim - 1 ? "hot" : ""}"><span style="min-width:120px">${esc(f.pokemon_name)}${f.is_starter ? ' <span class="pill ok">Starter</span>' : ""}</span><span class="bar"><i style="width:${f.is_starter ? 0 : Math.min(100, f.faints / lim * 100)}%"></i></span><b class="num">${f.is_starter ? "—" : f.faints + "/" + lim}</b></div>`).join("") || "<p>Sin faints todavia.</p>"}</div>`
         : "<p>La regla de escape no esta activa en esta temporada.</p>"}
         ${myEsc.length ? `<p class="hint" style="margin-top:10px">Se escaparon: ${myEsc.map(e => esc(e.pokemon?.name)).join(", ")}</p>` : ""}</div>
+      ${P.RULES.rest_enabled ? restCard(me) : ""}
       ${P.RULES.starters_per_team ? `<div class="m-card" style="--c:var(--volt)"><span class="label">Starters · ${P.RULES.starters_per_team} por equipo</span>
         <p>Tu starter no se escapa aunque junte faints.${["setup", "draft"].includes(P.SEASON.status) ? " Puedes cambiarlo hasta que empiece la fase regular." : " Ya no se puede cambiar (solo el admin)."}</p>
         <div class="risk">${roster(P.ME).map(r => `<div class="r"><span style="min-width:140px">${esc(r[0])}</span>${r[9] ? '<span class="pill ok">Starter</span>' : ""}
@@ -360,7 +395,7 @@ export function installHooks(ppv) {
 export function afterApp(ppv) {
   P = ppv
   document.addEventListener("click", e => { const b = e.target.closest("[data-report]"); if (b) openReport(b.dataset.report) })
-  safeRun(mineExtras); safeRun(draftRoom); safeRun(renderPosts); safeRun(revealNote); safeRun(emporioNotice)
+  safeRun(mineExtras); safeRun(draftRoom); safeRun(renderPosts); safeRun(revealNote); safeRun(emporioNotice); safeRun(predCoinsNote)
   if (["#login", "#admin", "#temporadas", "#emporio"].includes(location.hash)) window.PPV_ROUTE?.()
 }
 // calendario con revelado semanal: aviso en Matches con la siguiente fecha

@@ -38,7 +38,7 @@ export function pickSeason(seasons) {
 
 export async function loadSeason(season, session) {
   const sid = season.id
-  const [settingsQ, confsQ, stQ, matchesQ, stats, rosters, pool, orderQ, picksQ, txQ, waiversQ, escQ, seasonsAll, nickQ, postsQ, predQ, predTabQ, repPendQ, cardDefsQ, cardTableQ, myLedgerQ] = await Promise.all([
+  const [settingsQ, confsQ, stQ, matchesQ, stats, rosters, pool, orderQ, picksQ, txQ, waiversQ, escQ, seasonsAll, nickQ, postsQ, predQ, predTabQ, repPendQ, cardDefsQ, cardTableQ, myLedgerQ, restQ] = await Promise.all([
     supabase.from("league_settings").select("*").eq("season_id", sid).maybeSingle(),
     supabase.from("conferences").select("*").eq("season_id", sid).order("sort"),
     supabase.from("season_teams").select("*, team:team_id(id,name,user_id,coach_title,favorite_pokemon,logo,champions_id)").eq("season_id", sid),
@@ -59,9 +59,10 @@ export async function loadSeason(season, session) {
     supabase.from("reports").select("match_id").eq("season_id", sid).eq("status", "pending"),
     supabase.from("card_defs").select("*").order("sort"),
     supabase.rpc("card_table", { p_season: sid }),
-    session?.user ? supabase.from("card_ledger").select("team_id,delta,reason,note,created_at").eq("season_id", sid).order("created_at", { ascending: false }) : Promise.resolve({ data: [] })
+    session?.user ? supabase.from("card_ledger").select("team_id,delta,reason,note,created_at").eq("season_id", sid).order("created_at", { ascending: false }) : Promise.resolve({ data: [] }),
+    supabase.rpc("rest_status", { p_season: sid })
   ])
-  const RULES = Object.assign({ roster_size: 8, max_points: 60, points_win: 3, points_loss: 0, playoff_teams: 8, max_fa: 10, faint_limit: null, trade_max_diff: 3, best_of: 3, allow_duplicates: false, starters_per_team: 0, season_format: "conferences", pots_count: 3, max_copies_per_team: 1, reveal_weekly: false, schedule_start: null, cards_enabled: false, cards_cutoff: null, cards_scope: "conference", cards_block_after_use: true }, settingsQ.data || {})
+  const RULES = Object.assign({ roster_size: 8, max_points: 60, points_win: 3, points_loss: 0, playoff_teams: 8, max_fa: 10, faint_limit: null, trade_max_diff: 3, best_of: 3, allow_duplicates: false, starters_per_team: 0, season_format: "conferences", pots_count: 3, max_copies_per_team: 1, reveal_weekly: false, schedule_start: null, cards_enabled: false, cards_cutoff: null, cards_scope: "conference", cards_block_after_use: true, pred_coins_enabled: false, pred_coin_tiers: [], pred_min_picks: 4, rest_enabled: false, rest_after_games: null, rest_after_faints: null, rest_series: 1, rest_in_playoffs: false }, settingsQ.data || {})
   const confs = confsQ.data || []
   const FORMAT = RULES.season_format || "conferences", ONE = FORMAT !== "conferences"
   const KEYS = ONE ? ["rojo"] : ["rojo", "azul"]
@@ -239,9 +240,10 @@ export async function loadSeason(season, session) {
   const CARD_DEFS = cardDefsQ.data || []
   const CARD_TABLE = cardTableQ.data || []
   const MY_LEDGER = (myLedgerQ.data || []).filter(l => l.team_id === TEAMS[ME]?.id)
+  const RESTS = restQ.data || []
   const MY_COINS = MY_LEDGER.reduce((s, l) => s + (l.delta || 0), 0)
   return {
-    FORMAT, CKEYS: KEYS, TOTAL_WEEKS, weekHidden, revealLabel, revealAt, DRAFT_SHINY, CARD_DEFS, CARD_TABLE, MY_LEDGER, MY_COINS,
+    FORMAT, CKEYS: KEYS, TOTAL_WEEKS, weekHidden, revealLabel, revealAt, DRAFT_SHINY, CARD_DEFS, CARD_TABLE, MY_LEDGER, MY_COINS, RESTS,
     SEASON: season, RULES, CONF, CONFS: confs, TEAMS, ABBR, UNASSIGNED: unassigned,
     RAW_MATCHES, MATCH_IDS, GAMES, PENDING, WEEKS, PROFILES, CHAMPIONS_ID,
     MONS, MONS_FULL, POOL, SPRITE, POINTS, TYPES, DRAFT_ORDER, DRAFT_ROUNDS, PLAYOFFS, SEEDS, HOF,

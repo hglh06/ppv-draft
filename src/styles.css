@@ -1509,3 +1509,15 @@ img.shiny{filter:drop-shadow(0 0 6px #ffe68a88)}
   .emp-filters .wrap{gap:8px 16px}
   .emp-chip{padding:5px 10px;font-size:.72rem}
 }
+
+/* pronosticos: premio en monedas */
+.pred-coins{padding:14px 18px;margin:0 0 18px;border:1px solid var(--line,#2a2a2e);border-left:4px solid var(--volt);background:color-mix(in srgb,var(--volt) 6%,transparent)}
+.pred-coins .pc-tiers{display:flex;flex-wrap:wrap;gap:8px 18px;margin:8px 0}
+.pred-coins .pc-tiers span{font-family:var(--f-cond,inherit);text-transform:uppercase;letter-spacing:.04em}
+.pred-coins .pc-tiers i{color:var(--mute);font-style:normal;margin:0 4px}
+.pred-coins .pc-tiers .c{color:var(--volt)}
+.pred-coins p{margin:0;color:var(--mute)}
+.pred-coins p b{color:var(--chalk)}
+/* reporte: Pokemon descansando */
+.rp-tbl tr.resting td{opacity:.5}
+.rp-tbl tr.resting td:first-child{opacity:1}
