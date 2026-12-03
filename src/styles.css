@@ -1706,3 +1706,22 @@ table.db.dbt{width:max-content;min-width:100%;border-collapse:separate;border-sp
 @keyframes drNow{50%{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--volt) 35%,transparent)}}
 @media (max-width:700px){.db.dbt thead th,.db.dbt td{min-width:96px;width:96px}.dr-sheet-t small{display:none}.dr-sh-timer{font-size:1.3rem;min-width:40px}}
 @media (max-width:700px){.db.dbt .rc{min-width:46px;width:46px;padding:8px 4px;font-size:1.1rem}.db.dbt thead .rc{font-size:.55rem;letter-spacing:.06em}}
+
+/* tablero compacto: siempre caben los 18 equipos, sin scroll */
+table.db.dbt{width:100%;min-width:0;table-layout:fixed}
+.db.dbt thead th,.db.dbt td{min-width:0;width:auto}
+.db.dbt .rc{width:34px;min-width:34px;padding:4px 2px;font-size:1rem}
+.db.dbt thead .rc{font-size:.6rem;letter-spacing:.06em}
+.db.dbt thead th{padding:6px 2px}
+.db.dbt thead th a{gap:2px}
+.db.dbt thead th .crest,.db.dbt thead th .logo{--sz:clamp(16px,2.2vw,30px)}
+.db.dbt thead th a>span{font-size:clamp(.5rem,.75vw,.68rem);letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.db.dbt td>div{min-height:0;height:var(--rowh,64px);padding:2px;gap:0;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
+.db.dbt .db-spr{width:auto;height:auto;max-width:100%;max-height:calc(var(--rowh,64px) - 16px);margin:0;aspect-ratio:1;object-fit:contain}
+.db.dbt .db-spr.boxi{max-height:calc(var(--rowh,64px) - 16px)}
+.db.dbt td small{font-size:clamp(.5rem,.7vw,.64rem);line-height:1}
+.db.dbt td small .shiny-star{font-style:normal;margin-left:2px;color:#FFD84A}
+.db.dbt td em{margin:0;font-size:1rem}
+#page-draft.draft-live .db-w{overflow:hidden}
+.db-w:has(table.dbt){overflow:hidden}
+@media (max-width:700px){.db.dbt .rc{width:22px;min-width:22px;font-size:.75rem;padding:2px 0}.db.dbt thead th{padding:4px 0}}

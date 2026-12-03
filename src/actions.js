@@ -401,17 +401,17 @@ function draftBoard() {
   const paid = {}; DR.picks.forEach(p => { paid[p.round + "|" + p.team_id] = p.points_paid })
   const sx = el.scrollLeft, sy = el.scrollTop
   const sprite = (n, shiny) => (shiny ? H.sprShiny : H.spr)?.(n, "db-spr") || (P.SPRITE[n] ? `<img class="db-spr boxi" src="${P.SPRITE[n]}" alt="" loading="lazy">` : "")
-  el.innerHTML = `<table class="db dbt"><thead><tr><th class="rc" scope="col">Ronda</th>${P.DRAFT_ORDER.map((ti, ci) => { const T = P.TEAMS[ti]
+  el.innerHTML = `<table class="db dbt"><thead><tr><th class="rc" scope="col">R</th>${P.DRAFT_ORDER.map((ti, ci) => { const T = P.TEAMS[ti]
       const cur = live && ds.current_team_id === T.id
-      return `<th scope="col" class="${ti === P.ME ? "mine" : ""} ${cur ? "cur" : ""}" style="--c:${P.CONF[T.c]?.v || "var(--volt)"}"><a href="#team-${slugT(T)}"><span class="dpos num">${ci + 1}</span>${window.__crest ? window.__crest(T) : ""}<span>#${esc(T.ab)}</span><small>${esc(T.n)}</small></a></th>` }).join("")}</tr></thead>
-    <tbody>${R.map((row, ri) => `<tr class="${live && ds.current_round === ri + 1 ? "cur-r" : ""}"><th class="rc" scope="row">${ri + 1}<span>${ri % 2 ? "←" : "→"}</span></th>${P.DRAFT_ORDER.map((ti, ci) => {
+      return `<th scope="col" class="${ti === P.ME ? "mine" : ""} ${cur ? "cur" : ""}" style="--c:${P.CONF[T.c]?.v || "var(--volt)"}"><a href="#team-${slugT(T)}">${window.__crest ? window.__crest(T) : ""}<span>${esc(T.ab)}</span></a></th>` }).join("")}</tr></thead>
+    <tbody>${R.map((row, ri) => `<tr class="${live && ds.current_round === ri + 1 ? "cur-r" : ""}"><th class="rc" scope="row">${ri + 1}</th>${P.DRAFT_ORDER.map((ti, ci) => {
       const n = row[ci], T = P.TEAMS[ti], shiny = (P.DRAFT_SHINY || {})[(ri + 1) + "|" + ti], k = `${ri + 1}.${pickNo(ri, ci)}`
       const now = live && !n && ds.current_round === ri + 1 && ds.current_team_id === T.id
-      return `<td class="${ti === P.ME ? "mine" : ""} ${now ? "now" : ""}" style="--c:${P.CONF[T.c]?.v || "var(--volt)"}"><div>${n
-        ? `<span class="pn">${k}</span>${sprite(n, shiny)}<b>${esc(n)}${shiny ? ' <i class="shiny-star" title="Repetido: copia shiny">✦</i>' : ""}</b><small>${paid[(ri + 1) + "|" + T.id] ?? P.POINTS[n] ?? "?"} pts</small>`
-        : `<span class="pn">${k}</span><em>${now ? "Eligiendo…" : ""}</em>`}</div></td>` }).join("")}</tr>`).join("")}</tbody></table>`
+      return `<td class="${ti === P.ME ? "mine" : ""} ${now ? "now" : ""}" style="--c:${P.CONF[T.c]?.v || "var(--volt)"}" title="${n ? esc(`${n} · ${T.n} · pick ${k}`) : `Pick ${k}`}"><div>${n
+        ? `${sprite(n, shiny)}<small>${paid[(ri + 1) + "|" + T.id] ?? P.POINTS[n] ?? "?"}${shiny ? '<i class="shiny-star">✦</i>' : ""}</small>`
+        : `<em>${now ? "…" : ""}</em>`}</div></td>` }).join("")}</tr>`).join("")}</tbody></table>`
   el.scrollLeft = sx; el.scrollTop = sy
-  if (live) { const cell = el.querySelector("td.now"); if (cell && !DR.followed?.[ds.current_pick]) { DR.followed = { [ds.current_pick]: 1 }; cell.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }) } }
+  draftFit()
 }
 function draftCalc() {
   const ds = DR.ds, takenN = {}
@@ -499,9 +499,11 @@ async function draftRefresh() {
 // en vivo el tablero ocupa la pantalla: alto = ventana - navbar - pestaña inferior
 function draftFit() {
   const page = document.getElementById("page-draft"), w = document.getElementById("drBoard"); if (!page || !w) return
-  if (!page.classList.contains("draft-live") || page.hidden) { w.style.height = ""; return }
-  const top = w.getBoundingClientRect().top + scrollY
-  w.style.height = Math.max(240, innerHeight - (top - scrollY < 0 ? 0 : top - scrollY) - 64) + "px"
+  if (!page.classList.contains("draft-live") || page.hidden) { w.style.height = ""; w.style.removeProperty("--rowh"); return }
+  const top = Math.max(0, w.getBoundingClientRect().top)
+  const h = Math.max(240, innerHeight - top - 60); w.style.height = h + "px"
+  const head = w.querySelector("thead")?.offsetHeight || 60, rows = P.DRAFT_ROUNDS.length || 1
+  w.style.setProperty("--rowh", Math.max(26, Math.floor((h - head - 2) / rows)) + "px")
 }
 addEventListener("resize", () => draftFit()); addEventListener("hashchange", () => setTimeout(draftFit, 50))
 let draftT = null
