@@ -153,7 +153,7 @@ const sign=x=>x>0?"+"+x:""+x;
 TEAMS.slice().sort((a,b)=>b.pts-a.pts||b.d-a.d||a.n.localeCompare(b.n)).forEach((t,i)=>t.gr=i+1);
 const MONS_FULL=PPV.MONS_FULL.map(([n,g,k,d])=>({n,g,k,d,kd:k/(d||1)}));
 const SDEF={rank:1,n:1,w:-1,l:1,d:-1,pts:-1};
-let sView=PPV.GENERAL&&CKEYS.length>1?"all":"conf",sKey="rank",sDir=1;
+let sView="conf",sKey="rank",sDir=1;
 const sortBy=(list,key,dir,tie)=>list.slice().sort((a,b)=>{const x=a[key],y=b[key];const r=typeof x==="string"?x.localeCompare(y):x-y;return (dir===1?r:-r)||tie(a,b);});
 const sth=(k,label,cls="")=>SDEF[k]?`<th class="${cls}"${STIP[k]?` data-tip="${STIP[k]}"`:""} aria-sort="${sKey===k?(sDir===1?"ascending":"descending"):"none"}"><button type="button" data-k="${k}">${label}</button></th>`:`<th class="${cls}"${STIP[k]?` data-tip="${STIP[k]}" tabindex="0"`:""}>${label}</th>`;
 const shead=()=>`<thead><tr>${sth("rank","#","l")}${sth("n","Equipo","l")}${sth("pj","PJ")}${sth("w","W")}${sth("l","L")}${sth("d","Diff")}${sth("wp","% Victorias")}${sth("pts","Pts")}${sth("st","Estado")}</tr></thead>`;
@@ -169,14 +169,14 @@ function srow(t,cut){
    <td>${t.q?'<span class="chip q"><i>Playoffs</i></span>':'<span class="chip x"><i>'+(PPV.HAS_GAMES?'Eliminado':'Por jugar')+'</i></span>'}</td></tr>`;
 }
 function renderStandings(){
-  const box=document.getElementById("stables");
+  const box=document.getElementById("stables");box.classList.toggle("two",sView==="conf"&&CKEYS.length>1);
   if(sView==="power"){box.innerHTML=powerHTML(pWeek);return;}
   const rk=sView==="conf"&&!PPV.GENERAL?"rank":"gr";
   const list=l=>sortBy(l.map(t=>({...t,rank_:t[rk]})),sKey==="rank"?"rank_":sKey,sDir,(a,b)=>a[rk]-b[rk]);
   const tbl=(title,sub,color,l,cut)=>`<div class="table" style="--c:${color}"><div class="th"><h3>${title}</h3><span class="label">${sub}</span></div><div class="rows"><table class="st">${shead()}<tbody>${list(l).map(t=>srow(t,cut)).join("")}</tbody></table></div></div>`;
   const cut=sKey==="rank"&&sDir===1;
   box.innerHTML=sView==="conf"
-    ?CKEYS.map(c=>tbl(CONF[c].name,PPV.GENERAL?`${by(c).length} equipos · posición en la tabla general`:`${by(c).length} equipos · ${PO_PER_CONF} a playoffs`,CONF[c].v,by(c),cut)).join("")
+    ?CKEYS.map(c=>tbl(CONF[c].name,PPV.GENERAL?`${by(c).length} equipos`:`${by(c).length} equipos · ${PO_PER_CONF} a playoffs`,CONF[c].v,by(c),cut)).join("")
     :tbl("General",`${TEAMS.length} equipos${CKEYS.length>1?" · ambas conferencias":""}${PPV.GENERAL?` · top ${PO_PER_CONF} a playoffs`:""}`,"var(--volt)",TEAMS,false);
 }
 document.getElementById("stables").addEventListener("click",e=>{
@@ -981,7 +981,7 @@ async function drawChampion(fmt){
 }
 /* 3. tabla de posiciones */
 async function drawTable(fmt,view){
-  const general=view==="all"||!!PPV.GENERAL;
+  const general=view==="all";
   const f=await shareFrame(fmt,cssVar("--volt")||"#FFB62E",general?"TABLA GENERAL":"POSICIONES");const {x,W,story,P}=f;let y=f.y0;
   const imgs=await Promise.all(TEAMS.map(teamImg));
   txt(x,general?`FASE REGULAR · ${TEAMS.length} EQUIPOS`:"FASE REGULAR · POR CONFERENCIA",`700 ${story?32:26}px ${FL}`,P.VO,"center",W/2,y);y+=story?36:24;
@@ -1003,8 +1003,8 @@ async function drawTable(fmt,view){
     x.fillStyle=P.RO;x.fillRect(W/2-(story?250:220),y-(story?8:6),16,16);x.fillStyle=P.VE;x.fillRect(W/2-(story?230:200),y-(story?8:6),16,16);
     txt(x,"color de conferencia · en blanco: clasificados a playoffs",`600 ${story?24:20}px ${FB}`,P.MU,"left",W/2-(story?200:172),y+(story?6:5));
   }else{
-    CKEYS.forEach(c=>{const C=confHex(c);head(CONF[c].name.toUpperCase(),C,"#16161a");by(c).forEach((t,k)=>row(t,k,t.rank,t.rank===PO_PER_CONF+1,C));y+=story?36:22;});
-    txt(x,"- - -  linea de playoffs: top 4 de cada conferencia",`600 ${story?24:20}px ${FB}`,P.MU,"center",W/2,y+(story?10:4));
+    CKEYS.forEach(c=>{const C=confHex(c);head(CONF[c].name.toUpperCase(),C,"#16161a");by(c).forEach((t,k)=>row(t,k,PPV.GENERAL?t.gr:t.rank,!PPV.GENERAL&&t.rank===PO_PER_CONF+1,C));y+=story?36:22;});
+    txt(x,(PPV.GENERAL?`posicion en la tabla general · top ${PO_PER_CONF} a playoffs`:`- - -  linea de playoffs: top ${PO_PER_CONF} de cada conferencia`),`600 ${story?24:20}px ${FB}`,P.MU,"center",W/2,y+(story?10:4));
   }
   return f.cv;
 }

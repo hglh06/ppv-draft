@@ -85,7 +85,6 @@ function applyChrome(P) {
   const one = (P.CKEYS || []).length === 1, po = P.RULES.playoff_teams || 8
   setText("#page-standings .label.count", P.GENERAL ? `Top ${po} de la tabla van a playoffs · Victoria = ${P.RULES.points_win} pts` : `Top ${Math.round(po / 2)} de cada conferencia van a playoffs · Victoria = ${P.RULES.points_win} pts`)
   const cv = document.querySelector('#sview [data-v="conf"]'); if (cv && one) cv.textContent = P.FORMAT === "pots" ? "Fase de liga" : "Tabla"
-  if (P.GENERAL && !one) document.querySelectorAll("#sview button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === "all"))
   if (one && lede) lede.textContent = `${n || "Los"} entrenadores, una sola tabla y un solo campeon. Cada draft construye historias, cada trade redefine destinos y cada batalla acerca al titulo.`
   setText("#fWeeks", P.WEEKS ? `${P.WEEKS} semanas` : "Por definir")
   fitNav()

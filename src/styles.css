@@ -1743,3 +1743,14 @@ table.db.dbt{width:100%;min-width:0;table-layout:fixed}
 .p-cards-sec .sec-head{align-items:flex-end}
 .p-cards-sec .p-cards{margin-top:6px}
 .p-share .pill{align-self:center}
+
+/* standings: las dos conferencias una al lado de la otra */
+@media (min-width:1100px){
+  #stables.two{grid-template-columns:1fr 1fr;align-items:start}
+  #stables.two .st th:nth-child(3),#stables.two .st td:nth-child(3),#stables.two .st th:nth-child(7),#stables.two .st td:nth-child(7){display:none}
+  #stables.two .st .tm .chip{display:none}
+  #stables.two table.st{min-width:0}
+  #stables.two .st th,#stables.two .st td{padding-left:8px;padding-right:8px}
+  #stables.two .st .tm{gap:8px}#stables.two .st .tm .logo,#stables.two .st .tm .crest{--sz:28px}
+  #stables.two .st .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px;display:inline-block;vertical-align:middle}
+}
