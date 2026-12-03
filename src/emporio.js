@@ -91,6 +91,27 @@ export function cardBack(cat, tier, label = "") {
     <span class="pc-back-brand">Emporio · ${esc(seasonTag())}</span></div></article>`
 }
 
+
+// ---------- dialogos con el diseño del sitio ----------
+function askBuy({ color, kicker, title, html, ok = "Comprar", input = null }) {
+  return new Promise(res => {
+    let done = false
+    const m = ui.modal(`<div class="emp-ask"><div class="label">${kicker}</div><h2>${title}</h2>${html || ""}
+      ${input ? `<label class="fld" style="margin-top:12px"><span>${esc(input.label)}</span><input class="inp" id="askIn" type="number" min="1" value="${esc(input.value)}"></label>` : ""}
+      <div class="acts emp-ask-acts"><button type="button" class="btn" id="askOk">${ok}</button><button type="button" class="btn ghost" id="askNo">Cancelar</button></div></div>`, color)
+    m.el.classList.add("offer-panel", "emp-ask-panel")
+    const finish = v => { if (done) return; done = true; res(v) }
+    const drawer = document.getElementById("drawer")
+    const obs = new MutationObserver(() => { if (drawer.hidden) { obs.disconnect(); finish(false) } }); obs.observe(drawer, { attributes: true, attributeFilter: ["hidden"] })
+    m.el.querySelector("#askNo").onclick = () => { m.close() }
+    m.el.querySelector("#askOk").onclick = () => { const v = input ? m.el.querySelector("#askIn").value : true; obs.disconnect(); finish({ value: v, modal: m }) }
+    m.el.querySelector(input ? "#askIn" : "#askOk")?.focus()
+  })
+}
+const packHtml = (cat, tier) => { const c = CATS[cat]
+  return `<div class="pack" style="--cc:${c.color}"><div class="pack-top"><i></i></div><div class="pack-body"><span class="pack-shine"></span>
+    <span class="pack-ico">${catIcon(cat, 34)}</span><b>${esc(c.name)}</b>${pips(tier)}<small>Emporio · ${esc(seasonTag())}</small></div></div>` }
+
 // jornada en la que se usaria una carta hoy: la de mi siguiente serie por jugar
 function nextWeek() {
   const mine = P.PENDING.filter(p => p.a === P.ME || p.b === P.ME).map(p => p.w).filter(Boolean)
@@ -109,11 +130,11 @@ export function cardSlot(ti) {
   const mine = ti === P.ME
   const held = P.CARD_TABLE.filter(c => c.team_id === t.id && c.status === "held")
   const used = P.CARD_TABLE.filter(c => c.team_id === t.id && c.status === "used").sort((a, b) => (b.used_week || 0) - (a.used_week || 0))[0]
-  if (!held.length && !used) return ""
   const max = P.RULES.cards_max_hand || 3
-  return `<div class="p-cards"><span class="label">Emporio · ${held.length}/${max} cartas${mine ? ` · ${P.MY_COINS} monedas` : ""}</span>
-    <div class="p-cards-row">${held.map(c => { const d = c.card_id ? def(c.card_id) : null; return `<div class="p-card-mini">${d ? cardFace(d) : cardBack(c.category, c.tier)}</div>` }).join("")}
-    ${used ? `<div class="p-card-mini used"><span class="label">Jugó en J${used.used_week}</span>${cardFace(def(used.card_id))}</div>` : ""}</div>
+  const coins = mine ? P.MY_COINS : (P.COINS || {})[t.id] ?? 0
+  return `<div class="p-cards"><div class="p-cards-h"><span class="label">Emporio · ${held.length}/${max} cartas</span><span class="p-coins"><i class="coin" aria-hidden="true"></i><b class="num">${coins}</b> moneda${coins === 1 ? "" : "s"}</span></div>
+    <div class="p-cards-row">${held.map(c => { const d = c.card_id ? def(c.card_id) : null; return `<div class="p-card-mini" tabindex="0">${d ? cardFace(d) : cardBack(c.category, c.tier)}</div>` }).join("")}
+    ${used ? `<div class="p-card-mini used" tabindex="0"><span class="label">Jugó en J${used.used_week}</span>${cardFace(def(used.card_id))}</div>` : ""}</div>
     ${mine ? `<a class="btn sm" href="#emporio">Ir al Emporio</a>` : `<small>Todos ven el tipo y el tier; la carta se revela cuando la juega.</small>`}</div>`
 }
 
@@ -188,37 +209,58 @@ function reviveSec(me) {
         ${open() && me ? (why ? `<span class="emp-why">${why}</span>` : `<button type="button" class="btn sm" data-buyrevive>Comprar</button>`) : ""}</div></div></div></section>`
 }
 async function buyRevive() {
-  if (!confirm(`¿Comprar un Revivir por ${P.RULES.revive_price} monedas?`)) return
+  const a = await askBuy({ color: "#FFB62E", kicker: "Objeto", title: "¿Comprar un Revivir?", ok: `Comprar por ${P.RULES.revive_price}`,
+    html: `<p>Lo usas desde <b>Mi equipo</b> en un Pokémon que tenga que descansar: juega y su contador vuelve a 0.</p><p class="emp-ask-price"><span class="num">${P.RULES.revive_price}</span> monedas</p><p class="hint">Tienes ${P.MY_COINS}.</p>` })
+  if (!a) return
+  a.modal.close()
   try {
     const r = await rpc("buy_revive")
-    P.ITEMS = P.ITEMS || []; P.ITEMS.push({ id: r.item_id, team_id: myTeamId(), item: "revive", status: "held" }); P.MY_COINS = r.balance
+    P.ITEMS = P.ITEMS || []; P.ITEMS.push({ id: r.item_id, team_id: myTeamId(), item: "revive", status: "held" }); P.MY_COINS = r.balance; if (P.COINS) P.COINS[myTeamId()] = r.balance
     ui.toast("Compraste un Revivir. Úsalo desde Mi equipo cuando un Pokémon tenga que descansar."); renderEmporio()
   } catch (err) { ui.toast(err.message || String(err)) }
 }
 
 async function buy(cat, tier) {
   const c = CATS[cat], p = price(tier)
-  if (!confirm(`¿Comprar una carta de ${c.name} tier ${ROMAN[tier]} por ${p} monedas? Te toca una al azar.`)) return
+  const a = await askBuy({ color: c.color, kicker: `${c.name} · Tier ${ROMAN[tier]}`, title: "¿Abrir un sobre?",
+    html: `<div class="emp-ask-row"><div class="emp-ask-pack">${packHtml(cat, tier)}</div><div><p>Te toca <b>una carta al azar</b> de ${esc(c.name)} tier ${ROMAN[tier]}.</p>
+      <p class="emp-ask-price"><span class="num">${p}</span> monedas</p><p class="hint">Tienes ${P.MY_COINS}. Te quedarían ${P.MY_COINS - p}.</p></div></div>`, ok: `Comprar por ${p}` })
+  if (!a) return
+  const m = a.modal
+  m.el.innerHTML = `<div class="offer pack-open"><div class="label">${esc(c.name)} · Tier ${ROMAN[tier]}</div><h2 id="poTitle">Abriendo…</h2>
+    <div class="pack-stage" data-st="0" style="--cc:${c.color}"><div class="pack-burst"></div><div class="pack-rays"></div>
+      ${packHtml(cat, tier)}<div class="pack-card"><div class="flip"><div class="flip-in">${cardBack(cat, tier)}<div class="pc-slot"></div></div></div></div></div>
+    <p class="hint" id="poNote" style="margin-top:14px">&nbsp;</p><div class="acts" id="poActs" hidden><button type="button" class="btn" data-x>Listo</button></div></div>`
+  m.el.classList.add("pack-panel")
+  const stage = m.el.querySelector(".pack-stage"), wait = ms => new Promise(r => setTimeout(r, ms))
+  const reqP = rpc("buy_card", { p_category: cat, p_tier: tier })
   try {
-    const r = await rpc("buy_card", { p_category: cat, p_tier: tier })
+    await wait(60); stage.dataset.st = "1"                 // cae y tiembla
+    const [r] = await Promise.all([reqP, wait(1500)])
     const d = def(r.card_id)
+    stage.querySelector(".pc-slot").outerHTML = cardFace(d)
     P.CARD_TABLE.push({ hand_id: r.hand_id, team_id: myTeamId(), status: "held", category: cat, tier, card_id: r.card_id })
-    P.MY_COINS = r.balance
-    const m = ui.modal(`<div class="offer"><div class="label">${esc(c.name)} · Tier ${ROMAN[tier]}</div><h2>Te tocó</h2>
-      <div class="reveal-wrap"><div class="flip"><div class="flip-in">${cardBack(cat, tier)}${cardFace(d)}</div></div></div>
-      <p class="hint" style="margin-top:14px">Te queda${r.balance === 1 ? "" : "n"} ${r.balance} moneda${r.balance === 1 ? "" : "s"}. Úsala desde tu mano cuando quieras (1 por jornada).</p></div>`, c.color)
-    m.el.classList.add("offer-panel")
-    requestAnimationFrame(() => setTimeout(() => m.el.querySelector(".flip")?.classList.add("on"), 250))
+    P.MY_COINS = r.balance; if (P.COINS) P.COINS[myTeamId()] = r.balance
+    stage.dataset.st = "2"; await wait(550)                 // se rompe la bolsa
+    stage.dataset.st = "3"; await wait(900)                 // sale la carta
+    stage.dataset.st = "4"; stage.querySelector(".flip").classList.add("on")   // se voltea
+    if (tier === 3) stage.classList.add("legend")
+    m.el.querySelector("#poTitle").textContent = `¡${d?.name || "Te tocó"}!`
+    m.el.querySelector("#poNote").textContent = `Te queda${r.balance === 1 ? "" : "n"} ${r.balance} moneda${r.balance === 1 ? "" : "s"}. Úsala desde tu mano (1 por jornada).`
+    m.el.querySelector("#poActs").hidden = false
     renderEmporio()
-  } catch (err) { ui.toast(err.message || String(err)) }
+  } catch (err) { m.close(); ui.toast(err.message || String(err)) }
 }
 
 async function useCard(handId) {
   const c = P.CARD_TABLE.find(x => x.hand_id === handId); const d = c && def(c.card_id); if (!d) return
-  const w = nextWeek()
-  const raw = prompt(`¿En qué jornada usas "${d.name}"? Solo puedes usar 1 carta por jornada y todos la verán.`, String(w))
-  if (raw === null) return
-  const wk = parseInt(raw, 10); if (!wk) return ui.toast("Escribe el número de jornada.")
+  const w = nextWeek(), cc = CATS[d.category]?.color
+  const a = await askBuy({ color: cc, kicker: "Usar carta", title: d.name, ok: "Usar carta",
+    html: `<div class="emp-ask-row"><div class="emp-ask-pack">${cardFace(d)}</div><div><p>Solo puedes usar <b>1 carta por jornada</b> y todos la verán.</p></div></div>`,
+    input: { label: "Jornada", value: w } })
+  if (!a) return
+  a.modal.close()
+  const wk = parseInt(a.value, 10); if (!wk) return ui.toast("Escribe el número de jornada.")
   try {
     await rpc("use_card", { p_hand: handId, p_week: wk })
     Object.assign(c, { status: "used", used_week: wk, used_at: new Date().toISOString() })
@@ -237,6 +279,23 @@ export function setupCards(ppv, tools) {
     if (e.target.closest("[data-buyrevive]")) buyRevive()
   })
   if (location.hash === "#tarjetas") location.hash = "#emporio"
+  // tarjetas del perfil: al pasar el cursor se ven en grande
+  let zoom = null
+  const hide = () => { zoom?.remove(); zoom = null }
+  const show = el => {
+    const card = el.querySelector(".pcard"); if (!card) return
+    hide(); zoom = document.createElement("div"); zoom.className = "pc-zoom"; zoom.appendChild(card.cloneNode(true)); document.body.appendChild(zoom)
+    const r = el.getBoundingClientRect(), zw = zoom.offsetWidth, zh = zoom.offsetHeight
+    let left = r.right + 16, top = r.top + r.height / 2 - zh / 2
+    if (left + zw > innerWidth - 8) left = r.left - zw - 16
+    if (left < 8) { left = Math.max(8, r.left + r.width / 2 - zw / 2); top = r.top - zh - 12; if (top < 8) top = r.bottom + 12 }
+    zoom.style.left = Math.round(left) + "px"; zoom.style.top = Math.round(Math.max(8, Math.min(top, innerHeight - zh - 8))) + "px"
+  }
+  document.addEventListener("mouseover", e => { const el = e.target.closest(".p-card-mini"); if (el) show(el) })
+  document.addEventListener("mouseout", e => { const el = e.target.closest(".p-card-mini"); if (el && !el.contains(e.relatedTarget)) hide() })
+  document.addEventListener("focusin", e => { const el = e.target.closest?.(".p-card-mini"); if (el) show(el) })
+  document.addEventListener("focusout", e => { if (e.target.closest?.(".p-card-mini")) hide() })
+  addEventListener("scroll", hide, { passive: true }); addEventListener("hashchange", hide)
 }
 
 // aviso en Home cuando hay cartas de Caos en juego (afectan a todos)
