@@ -561,8 +561,8 @@ function draftFit() {
   if (!page.classList.contains("draft-live") || page.hidden) { w.style.height = ""; w.style.removeProperty("--rowh"); return }
   const top = Math.max(0, w.getBoundingClientRect().top)
   const h = Math.max(240, innerHeight - top - 60); w.style.height = h + "px"
-  const head = w.querySelector("thead")?.offsetHeight || 60, rows = P.DRAFT_ROUNDS.length || 1
-  w.style.setProperty("--rowh", Math.max(26, Math.floor((h - head - 2) / rows)) + "px")
+  const head = w.querySelector("thead")?.offsetHeight || 60, rows = w.querySelectorAll("tbody tr").length || P.DRAFT_ROUNDS.length || 1
+  w.style.setProperty("--rowh", Math.max(26, Math.floor((h - head - 2 - rows) / rows)) + "px")
 }
 addEventListener("resize", () => draftFit()); addEventListener("hashchange", () => setTimeout(draftFit, 50))
 let draftT = null

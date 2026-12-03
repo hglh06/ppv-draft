@@ -534,7 +534,7 @@ export async function renderAdmin(P, ui) {
     const list = ord.length ? ord.filter(id => inS.includes(id)).concat(inS.filter(id => !ord.includes(id))) : inS.slice()
     const nMatches = 0
     body.innerHTML = `<div class="adm">
-      <div class="card-a"><h3>Orden del draft (snake)</h3><p class="hint">Ronda impar de arriba hacia abajo, ronda par al reves. El orden de waivers sale invertido al exportar el draft.</p>
+      <div class="card-a"><h3>Orden del draft (snake)</h3><p class="hint">${list.length} equipos inscritos${ord.length && ord.length !== list.length ? ` · el orden guardado tiene ${ord.length}: dale Guardar orden` : ""}. Ronda impar de arriba hacia abajo, ronda par al reves. Si se inscribe un equipo antes de empezar, se agrega solo al final del orden. El orden de waivers sale invertido al exportar el draft.</p>
         <ol class="ord-list" id="dOrd">${list.map(id => `<li data-id="${id}"><span class="grow">${esc(tname(id))}</span><button data-up>↑</button><button data-dn>↓</button></li>`).join("")}</ol>
         <div class="acts"><button class="btn ghost" id="dRand">Sortear</button><button class="btn" id="dSave">Guardar orden</button></div></div>
       <div class="card-a"><h3>Control del draft</h3>
