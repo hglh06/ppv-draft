@@ -621,6 +621,7 @@ document.getElementById("drFa").addEventListener("click",e=>{const b=e.target.cl
 document.getElementById("meOut").addEventListener("click",()=>PPV.hooks.logout());
 safe(()=>renderDraft(),"renderDraft");
 PPV.hooks.renderDraft=()=>{const w=document.querySelector("#drBoard"),sl=w?w.scrollLeft:0;renderDraft();try{equalizeBoard()}catch(e){}if(w)w.scrollLeft=sl;};
+PPV.hooks.spr=spr;PPV.hooks.sprShiny=sprShiny;
 
 /* tablero del draft: todas las filas toman la altura de la celda mas alta */
 function equalizeBoard(){

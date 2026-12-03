@@ -390,6 +390,28 @@ function draftSyncBoard() {
   const SH = P.DRAFT_SHINY || (P.DRAFT_SHINY = {}); Object.keys(SH).forEach(k => delete SH[k])
   DR.picks.forEach(p => { if (p.is_copy && IDX[p.team_id] != null) SH[p.round + "|" + IDX[p.team_id]] = true })
   try { P.hooks.renderDraft?.() } catch (e) { console.warn(e) }
+  draftBoard()
+}
+// tablero: equipos arriba (columnas) y rondas como filas
+function draftBoard() {
+  const el = document.getElementById("drBoard"); if (!el || !P.DRAFT_ORDER.length) return
+  const H = P.hooks || {}, N = P.DRAFT_ORDER.length, R = P.DRAFT_ROUNDS, ds = DR.ds
+  const live = !!(ds && ds.is_active && !ds.is_finished)
+  const pickNo = (ri, ci) => ri % 2 === 0 ? ci + 1 : N - ci
+  const paid = {}; DR.picks.forEach(p => { paid[p.round + "|" + p.team_id] = p.points_paid })
+  const sx = el.scrollLeft, sy = el.scrollTop
+  const sprite = (n, shiny) => (shiny ? H.sprShiny : H.spr)?.(n, "db-spr") || (P.SPRITE[n] ? `<img class="db-spr boxi" src="${P.SPRITE[n]}" alt="" loading="lazy">` : "")
+  el.innerHTML = `<table class="db dbt"><thead><tr><th class="rc" scope="col">Ronda</th>${P.DRAFT_ORDER.map((ti, ci) => { const T = P.TEAMS[ti]
+      const cur = live && ds.current_team_id === T.id
+      return `<th scope="col" class="${ti === P.ME ? "mine" : ""} ${cur ? "cur" : ""}" style="--c:${P.CONF[T.c]?.v || "var(--volt)"}"><a href="#team-${slugT(T)}"><span class="dpos num">${ci + 1}</span>${window.__crest ? window.__crest(T) : ""}<span>#${esc(T.ab)}</span><small>${esc(T.n)}</small></a></th>` }).join("")}</tr></thead>
+    <tbody>${R.map((row, ri) => `<tr class="${live && ds.current_round === ri + 1 ? "cur-r" : ""}"><th class="rc" scope="row">${ri + 1}<span>${ri % 2 ? "←" : "→"}</span></th>${P.DRAFT_ORDER.map((ti, ci) => {
+      const n = row[ci], T = P.TEAMS[ti], shiny = (P.DRAFT_SHINY || {})[(ri + 1) + "|" + ti], k = `${ri + 1}.${pickNo(ri, ci)}`
+      const now = live && !n && ds.current_round === ri + 1 && ds.current_team_id === T.id
+      return `<td class="${ti === P.ME ? "mine" : ""} ${now ? "now" : ""}" style="--c:${P.CONF[T.c]?.v || "var(--volt)"}"><div>${n
+        ? `<span class="pn">${k}</span>${sprite(n, shiny)}<b>${esc(n)}${shiny ? ' <i class="shiny-star" title="Repetido: copia shiny">✦</i>' : ""}</b><small>${paid[(ri + 1) + "|" + T.id] ?? P.POINTS[n] ?? "?"} pts</small>`
+        : `<span class="pn">${k}</span><em>${now ? "Eligiendo…" : ""}</em>`}</div></td>` }).join("")}</tr>`).join("")}</tbody></table>`
+  el.scrollLeft = sx; el.scrollTop = sy
+  if (live) { const cell = el.querySelector("td.now"); if (cell && !DR.followed?.[ds.current_pick]) { DR.followed = { [ds.current_pick]: 1 }; cell.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }) } }
 }
 function draftCalc() {
   const ds = DR.ds, takenN = {}
@@ -416,7 +438,7 @@ function draftRoomBar(c) {
       <h3>${c.myTurn && c.cur?.id === myTeam()?.id ? "¡Es tu turno!" : `Turno de ${esc(c.cur?.n || "?")}`}</h3>
       <span class="hint">${c.used}/${P.RULES.max_points} pts usados · ${c.nPicks}/${P.RULES.roster_size} Pokémon</span></div>
       <div class="timer" id="drTimer">--</div></div>
-    ${c.myTurn && c.cur?.id === myTeam()?.id ? `<div class="acts"><button type="button" class="btn ghost sm" id="drPass">Pasar turno</button></div>` : ""}</div>`
+</div>`
 }
 function draftSheet(c) {
   const page = document.getElementById("page-draft"); if (!page) return
@@ -424,7 +446,8 @@ function draftSheet(c) {
   if (c.ds?.is_finished) { sh?.remove(); page.classList.remove("has-sheet"); return }
   if (!sh) {
     sh = document.createElement("div"); sh.id = "drSheet"; sh.className = "dr-sheet"
-    sh.innerHTML = `<button type="button" class="dr-sheet-h" id="drSheetT" aria-expanded="false"><span class="grab" aria-hidden="true"></span><b>Pokémon disponibles</b><span class="num" id="drSheetN"></span><small id="drSheetSt"></small><i aria-hidden="true">▲</i></button>
+    sh.innerHTML = `<div class="dr-sheet-h"><button type="button" class="dr-sheet-t" id="drSheetT" aria-expanded="false"><span class="grab" aria-hidden="true"></span><b>Pokémon disponibles</b><span class="num" id="drSheetN"></span><small id="drSheetSt"></small><i aria-hidden="true">▲</i></button>
+      <span class="dr-sh-timer num" id="drTimer2"></span><button type="button" class="btn ghost sm" id="drPass" hidden>Pasar turno</button></div>
       <div class="dr-sheet-b"><div class="dr-filt"><input class="inp" id="drQ" placeholder="Buscar por nombre…" autocomplete="off">
         <div class="dr-types" id="drTypes">${Object.keys(DR_TYPES).map(t => `<button type="button" data-dty="${t}" title="${DR_TYPES[t][0]}" aria-label="${DR_TYPES[t][0]}" style="--c:${DR_TYPES[t][1]}"><img src="${DR_ICON(t)}" alt="" loading="lazy"></button>`).join("")}<button type="button" class="dr-tclear" data-dty="" title="Quitar tipos">✕</button></div>
         <button type="button" class="dr-dup" id="drDup" aria-pressed="false" title="Ver solo los Pokémon que ya tiene otro equipo y se pueden duplicar (shiny, cuestan más)">✦ Duplicados</button></div>
@@ -448,7 +471,9 @@ function draftList() {
   const list = pool.filter(p => (!q || p[0].toLowerCase().includes(q)) && DR.types.every(t => typesOfMon(p[0]).includes(t)))
     .sort((a, b) => c.costOf(b[0]) - c.costOf(a[0]) || a[0].localeCompare(b[0]))
   sh.querySelector("#drSheetN").textContent = `${list.length}${list.length !== pool.length ? ` de ${pool.length}` : ""}${DR.dup ? " duplicables" : ""}`
-  sh.querySelector("#drSheetSt").textContent = !c.live ? "Solo vista" : c.myTurn ? `Tu turno · te quedan ${c.left} pts` : c.ds.is_paused ? "Draft en pausa" : `Turno de ${c.cur?.n || "?"}`
+  sh.querySelector("#drSheetSt").textContent = !c.live ? "Solo vista" : `R${c.ds.current_round} · Pick #${c.ds.current_pick} · ` + (c.myTurn ? `Tu turno · te quedan ${c.left} pts` : c.ds.is_paused ? "Draft en pausa" : `Turno de ${c.cur?.n || "?"}`)
+  const pass = sh.querySelector("#drPass"); if (pass) pass.hidden = !(c.myTurn && c.cur?.id === myTeam()?.id)
+  sh.querySelector("#drTimer2").hidden = !c.live
   sh.classList.toggle("turn", !!c.myTurn)
   const sprite = p => p[3] ? `<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/${p[3]}.png" alt="" loading="lazy">` : P.SPRITE[p[0]] ? `<img src="${P.SPRITE[p[0]]}" alt="" loading="lazy">` : ""
   sh.querySelector("#drList").innerHTML = list.map(p => { const n = p[0], copy = (c.takenN[n] || 0) > 0, off = !c.myTurn || c.blocked(n)
@@ -468,8 +493,17 @@ async function draftRefresh() {
   setDraftDot(c.live)
   if (P.IS_ARCHIVE) return
   DR.fired = false
-  draftSyncBoard(); draftRoomBar(c); draftSheet(c)
+  document.getElementById("page-draft")?.classList.toggle("draft-live", c.live)
+  draftSyncBoard(); draftRoomBar(c); draftSheet(c); draftFit()
 }
+// en vivo el tablero ocupa la pantalla: alto = ventana - navbar - pestaña inferior
+function draftFit() {
+  const page = document.getElementById("page-draft"), w = document.getElementById("drBoard"); if (!page || !w) return
+  if (!page.classList.contains("draft-live") || page.hidden) { w.style.height = ""; return }
+  const top = w.getBoundingClientRect().top + scrollY
+  w.style.height = Math.max(240, innerHeight - (top - scrollY < 0 ? 0 : top - scrollY) - 64) + "px"
+}
+addEventListener("resize", () => draftFit()); addEventListener("hashchange", () => setTimeout(draftFit, 50))
 let draftT = null
 const draftSoon = () => { clearTimeout(draftT); draftT = setTimeout(() => draftRefresh().catch(e => console.warn(e)), 250) }
 async function draftRoom() {
@@ -490,7 +524,7 @@ async function draftRoom() {
     const ds = DR.ds, el = document.getElementById("drTimer"); if (!ds || !ds.is_active || ds.is_finished) return
     const secs = P.RULES.draft_pick_seconds || 30
     const left = Math.max(0, secs - Math.floor((Date.now() - new Date(ds.turn_started_at)) / 1000))
-    if (el) { el.textContent = ds.is_paused ? "II" : left + "s"; el.classList.toggle("low", !ds.is_paused && left <= 10) }
+    for (const t of [el, document.getElementById("drTimer2")]) if (t) { t.textContent = ds.is_paused ? "II" : left + "s"; t.classList.toggle("low", !ds.is_paused && left <= 10) }
     if (left === 0 && !ds.is_paused && !DR.fired) { DR.fired = true; try { await rpc("force_auto_pick", {}) } catch (e) { } draftSoon() }
   }, 1000)
   // tiempo real: cualquier pick o cambio de estado actualiza en su lugar
