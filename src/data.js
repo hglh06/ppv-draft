@@ -70,7 +70,7 @@ export async function loadSeason(season, session) {
   const KEYS = ONE ? ["rojo"] : ["rojo", "azul"]
   const confKey = {}; confs.slice(0, 2).forEach((c, i) => { confKey[c.id] = KEYS[i] || "azul" })
   const CONF = {
-    rojo: { name: ONE ? (FORMAT === "pots" ? "Fase de liga" : "Tabla general") : confs[0]?.name || "Conferencia 1", v: "var(--rojo)", hex: ONE ? (season.theme?.accent || confs[0]?.color || "#FF4B2B") : confs[0]?.color || "#FF4B2B", id: ONE ? null : confs[0]?.id },
+    rojo: { name: ONE ? (FORMAT === "pots" ? "Fase de liga" : "Tabla general") : confs[0]?.name || "Conferencia 1", v: "var(--rojo)", hex: confs[0]?.color || "#FF4B2B"  /* los colores de conferencia se quedan aunque sea tabla general; el acento solo va en detalles (--volt) */, id: ONE ? null : confs[0]?.id },
     azul: { name: confs[1]?.name || "Conferencia 2", v: "var(--verde)", hex: confs[1]?.color || "#7ED13A", id: confs[1]?.id }
   }
 
