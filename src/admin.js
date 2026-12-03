@@ -361,10 +361,13 @@ export async function renderAdmin(P, ui) {
     const inSeason = Object.fromEntries(st.map(x => [x.team_id, x]))
     const cnt = Object.fromEntries(confs.map(c => [c.id, st.filter(x => x.conference_id === c.id).length]))
     body.innerHTML = `<div class="adm">
-      <div class="card-a"><h3>Conferencias</h3><div class="fgrid">${confs.map(c => `
+      <div class="card-a" style="border-color:var(--volt)"><h3>¿Esta temporada tiene conferencias?</h3>
+        <p class="hint">Con conferencias cada una tiene su tabla y su calendario. Sin conferencias todos van en una sola tabla general (o por bombos). Tambien se cambia en "Reglas y puntos".</p>
+        <div id="fmtSeg">${[["conferences", "Sí, con conferencias"], ["table", "No, tabla general"], ["pots", "No, por bombos"]].map(([k, l]) => `<button type="button" class="btn ${fmt === k ? "" : "ghost"}" data-fmt="${k}" aria-pressed="${fmt === k}">${l}</button>`).join("")}</div></div>
+      ${fmt === "conferences" ? `<div class="card-a"><h3>Conferencias</h3><div class="fgrid">${confs.map(c => `
         <label class="fld"><span>Conferencia ${c.sort} · nombre</span><input data-cn="${c.id}" value="${esc(c.name)}"></label>
         <label class="fld"><span>Color</span><input data-cc="${c.id}" type="color" value="${c.color}"></label>`).join("")}</div>
-        <div class="acts"><button class="btn" id="cSave">Guardar conferencias</button></div></div>
+        <div class="acts"><button class="btn" id="cSave">Guardar conferencias</button></div></div>` : ""}
       <div class="card-a"><h3>Equipos de la temporada</h3>
         <p class="hint">${st.length} equipos inscritos · ${confs.map(c => `${esc(c.name)}: ${cnt[c.id] || 0}`).join(" · ")}${settings.max_teams ? ` · cupo ${esc(settings.max_teams)}` : ""}. El trainer se liga por su cuenta (correo).</p>
         <div class="atbl-w"><table class="atbl"><thead><tr><th>Juega</th><th>Equipo (nombre en la temporada)</th><th>Abrev.</th>${fmt === "conferences" ? "<th>Conferencia</th>" : ""}${fmt === "pots" ? "<th>Bombo</th>" : ""}<th>Trainer</th><th>Cuenta</th><th>Logo (URL)</th></tr></thead><tbody>
@@ -386,6 +389,16 @@ export async function renderAdmin(P, ui) {
     body.onclick = async e => {
       const b = e.target.closest("button"); if (!b) return
       try {
+        if (b.dataset.fmt) {
+          if (b.dataset.fmt === fmt) return
+          const lbl = { conferences: "con conferencias", table: "sin conferencias (tabla general)", pots: "sin conferencias (bombos)" }[b.dataset.fmt]
+          if (!confirm(`¿Cambiar la temporada a ${lbl}? Si ya hay calendario, vuelve a generarlo en la pestaña Calendario.`)) return
+          const row = { season_format: b.dataset.fmt }
+          const { error } = settings.id ? await supabase.from("league_settings").update(row).eq("id", settings.id) : await supabase.from("league_settings").insert({ ...row, season_id: sid })
+          if (error) throw error
+          refreshSite("Formato guardado.")
+          return
+        }
         if (b.id === "cSave") {
           for (const c of confs) {
             const { error } = await supabase.from("conferences").update({ name: body.querySelector(`[data-cn="${c.id}"]`).value, color: body.querySelector(`[data-cc="${c.id}"]`).value }).eq("id", c.id)

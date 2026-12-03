@@ -1548,3 +1548,8 @@ img.shiny{filter:drop-shadow(0 0 6px #ffe68a88)}
 .rgb-pair .rgb-in.bad{border-color:var(--rojo);color:var(--rojo)}
 .rgb-pair .rgb-hint{width:100%;color:var(--mute);font-size:.78rem}
 .sched-prev small.hint{display:block;margin:2px 0 6px}
+
+/* admin: con o sin conferencias */
+#fmtSeg{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+/* cintillo superior en movil: color de la conferencia 2 */
+@media (max-width:860px){.ticker{background:var(--verde)}.ticker .tag{color:var(--rojo)}.ticker .dot{background:var(--rojo);box-shadow:0 0 0 0 var(--rojo)}}
