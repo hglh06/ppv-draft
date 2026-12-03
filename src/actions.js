@@ -135,6 +135,43 @@ async function openSheet(matchId) {
   })
 }
 
+// ---------------- editar perfil del equipo (lo aprueba el comisionado) ----------------
+window.__editProfile = ti => {
+  if (ti !== P.ME || !can("team.play") || P.IS_ARCHIVE) return ""
+  const pend = P.MY_PROFILE_REQ
+  return `<button type="button" class="btn ghost" data-editprof>✎ Editar perfil</button>${pend ? `<span class="pill warn" title="Lo revisa el comisionado">Cambio en revisión</span>` : ""}`
+}
+async function loadMyProfileReq() {
+  if (!P.USER || P.ME < 0) return
+  const { data } = await supabase.from("profile_requests").select("*").eq("status", "pending").eq("team_id", myTeam().id).maybeSingle()
+  P.MY_PROFILE_REQ = data || null
+}
+function openProfileEdit() {
+  const t = myTeam(); if (!t) return
+  const cur = P.MY_PROFILE_REQ || {}
+  const v = (k, d) => esc(cur[k] ?? d ?? "")
+  const pr = (P.PROFILES || {})[P.ME] || []
+  const names = [...new Set([...(P.POOL || []).map(p => p[0]), ...Object.keys(P.SPRITE || {})])].sort()
+  const m = modal(`<div class="label">${esc(t.n)} · Perfil</div><h2>Editar perfil</h2>
+    <p class="hint">Los cambios llegan al comisionado y se publican cuando los aprueba.${P.MY_PROFILE_REQ ? " Ya tienes un cambio en revisión: si envías otro, reemplaza al anterior." : ""}</p>
+    <div class="fgrid">
+      <label class="fld"><span>Nombre del trainer</span><input class="inp" id="pfCoach" maxlength="40" value="${v("coach_name", t.coach || pr[0])}"></label>
+      <label class="fld"><span>Título</span><input class="inp" id="pfTitle" maxlength="60" placeholder="Ej. Point Prover" value="${v("coach_title", (t.title || pr[1]) && (t.title || pr[1]) !== "-" ? (t.title || pr[1]) : "")}"></label>
+      <label class="fld"><span>Champions ID</span><input class="inp" id="pfCid" maxlength="24" inputmode="numeric" placeholder="0000 0000 0000" value="${v("champions_id", t.champions_id || (P.CHAMPIONS_ID || {})[P.ME])}"></label>
+      <label class="fld"><span>Pokémon favorito</span><input class="inp" id="pfFav" maxlength="40" list="pfFavList" value="${v("favorite_pokemon", t.fav && t.fav !== "-" ? t.fav : "")}"><datalist id="pfFavList">${names.map(n => `<option value="${esc(n)}">`).join("")}</datalist></label>
+    </div>
+    <div class="acts"><button type="button" class="btn" id="pfSend">Enviar al comisionado</button><span id="pfMsg"></span></div>`, P.CONF[t.c]?.v)
+  m.el.querySelector("#pfSend").onclick = async () => {
+    const g = id => m.el.querySelector(id).value
+    try {
+      await rpc("request_profile_change", { p_coach: g("#pfCoach"), p_title: g("#pfTitle"), p_cid: g("#pfCid"), p_fav: g("#pfFav") })
+      P.MY_PROFILE_REQ = { coach_name: g("#pfCoach"), coach_title: g("#pfTitle"), champions_id: g("#pfCid"), favorite_pokemon: g("#pfFav") }
+      m.close(); toast("Cambio enviado. El comisionado lo revisa y aparece cuando lo apruebe.")
+      const btn = document.querySelector("[data-editprof]"); if (btn && !btn.nextElementSibling?.classList.contains("pill")) btn.insertAdjacentHTML("afterend", '<span class="pill warn">Cambio en revisión</span>')
+    } catch (e) { const x = m.el.querySelector("#pfMsg"); x.className = "msg-err"; x.textContent = e.message }
+  }
+}
+
 // ---------------- Revivir ----------------
 async function useRevive(restId) {
   const r = (P.RESTS || []).find(x => x.rest_id === restId)
@@ -617,7 +654,9 @@ export function afterApp(ppv) {
   P = ppv
   document.addEventListener("click", e => { const b = e.target.closest("[data-report]"); if (b) openReport(b.dataset.report)
     const sb = e.target.closest("[data-sheet]"); if (sb) openSheet(sb.dataset.sheet)
-    const rv = e.target.closest("[data-revive]"); if (rv) useRevive(rv.dataset.revive) })
+    const rv = e.target.closest("[data-revive]"); if (rv) useRevive(rv.dataset.revive)
+    if (e.target.closest("[data-editprof]")) openProfileEdit() })
+  safeRun(loadMyProfileReq)
   safeRun(mineExtras); safeRun(draftRoom); safeRun(renderPosts); safeRun(revealNote); safeRun(emporioNotice); safeRun(predCoinsNote)
   if (["#login", "#admin", "#temporadas", "#emporio"].includes(location.hash)) window.PPV_ROUTE?.()
 }

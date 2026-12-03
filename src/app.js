@@ -423,7 +423,7 @@ function renderProfile(ti){
           <div class="p-coach"><span class="label">Trainer</span><strong>${esc(coach)}</strong>${title&&title!=="-"?`<span class="p-title">“${esc(title)}”</span>`:""}</div>
           <div class="p-cid"><span class="label">Champions ID</span>${CHAMPIONS_ID[ti]?`<code class="cid num">${fmtCid(CHAMPIONS_ID[ti])}</code><button type="button" class="cid-copy" data-cid="${CHAMPIONS_ID[ti]}">Copiar</button>`:`<span class="cid none">Por registrar</span>`}</div>
           <div class="p-cid"><span class="label">Pokemon favorito</span><span class="cid fav-up">${fav&&fav!=="-"?esc(fav):"Sin definir"}</span></div>
-          <div class="p-share"><button type="button" class="btn" data-share="${ti}">⤴ Compartir perfil</button><a class="btn ghost" href="#h2h-${ti===ME?ME+"-9":ME+"-"+ti}">⚔ ${ti===ME?"Cara a cara":"Comparar con mi equipo"}</a></div>${window.__cardSlot?window.__cardSlot(ti):""}
+          <div class="p-share"><button type="button" class="btn" data-share="${ti}">⤴ Compartir perfil</button><a class="btn ghost" href="#h2h-${ti===ME?ME+"-9":ME+"-"+ti}">⚔ ${ti===ME?"Cara a cara":"Comparar con mi equipo"}</a>${window.__editProfile?window.__editProfile(ti):""}</div>
         </div>
       </div>
     </div>
@@ -445,7 +445,7 @@ function renderProfile(ti){
       <div class="sec-head"><div><div class="label">${roster.length} Pokemon · ${kills} KOs · ${deaths} caidas</div><h2>El <em>roster</em></h2></div><button type="button" class="btn ghost sh-sm" data-sharek="roster" data-arg="${ti}">⤴ Compartir roster</button></div>
       <div class="p-note"><span>Movimientos de free agency: <strong>${fa}</strong></span><span>Todos obtenidos en el <strong>draft</strong></span></div>
       <div class="roster-g">${roster.slice().sort((a,b)=>b[1]-a[1]).map(pk).join("")}</div>
-    </section>
+    </section>${window.__cardSlot?window.__cardSlot(ti):""}
     <section>
       <div class="sec-head"><div><div class="label">Debilidades y resistencias del roster</div><h2>Analisis de <em>tipos</em></h2></div></div>
       ${typeChart(roster)}${coverageHTML(roster)}

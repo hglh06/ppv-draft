@@ -130,7 +130,7 @@ export async function renderAdmin(P, ui) {
     <div class="wrap s-body"><div class="adm"><div class="adm-tabs" id="admTabs"></div><div id="admBody"><p>Cargando…</p></div></div></div>`
 
   el.querySelector("#admSeason").onchange = e => { const s = (P.SEASONS || []).find(x => String(x.number) === e.target.value); location.href = (s?.is_active ? "/" : "/?t=" + e.target.value) + "#admin" }
-  const [settingsQ, confsQ, teamsQ, stQ, profQ, orderQ, repQ, txQ, wQ, dsQ, seasonsQ, rolesQ, rosQ, waitQ, postsQ] = await Promise.all([
+  const [settingsQ, confsQ, teamsQ, stQ, profQ, orderQ, repQ, txQ, wQ, dsQ, seasonsQ, rolesQ, rosQ, waitQ, postsQ, profReqQ] = await Promise.all([
     supabase.from("league_settings").select("*").eq("season_id", sid).maybeSingle(),
     supabase.from("conferences").select("*").eq("season_id", sid).order("sort"),
     supabase.from("teams").select("*").order("name"),
@@ -145,7 +145,8 @@ export async function renderAdmin(P, ui) {
     supabase.from("roles").select("*").order("created_at"),
     supabase.from("rosters").select("team_id,points_paid").eq("season_id", sid),
     supabase.from("transactions").select("*").eq("status", "pending_player").eq("season_id", sid).order("created_at"),
-    supabase.from("posts").select("*").order("created_at", { ascending: false })
+    supabase.from("posts").select("*").order("created_at", { ascending: false }),
+    supabase.from("profile_requests").select("*").eq("status", "pending").order("created_at")
   ])
   // los datos de la temporada se leen frescos de la BD (no de la copia cargada al abrir el sitio)
   Object.assign(S, (seasonsQ.data || []).find(x => x.id === sid) || {})
@@ -155,6 +156,7 @@ export async function renderAdmin(P, ui) {
   const profiles = profQ.data || [], seasons = seasonsQ.data || [], roles = rolesQ.data || [], posts = postsQ.data || []
   const reports = (repQ.data || []).filter(r => (r.match?.season_id || r.season_id) === sid)
   const txs = (txQ.data || []).filter(t => (t.season_id || sid) === sid)
+  const profReqs = profReqQ?.data || []
   const wpos = Object.fromEntries((wQ.data || []).map(w => [w.team_id, w.position]))
   const faUsed = Object.fromEntries((wQ.data || []).map(w => [w.team_id, w.fa_used || 0]))
   const tPts = {}, tCnt = {}; (rosQ.data || []).forEach(r => { tPts[r.team_id] = (tPts[r.team_id] || 0) + (r.points_paid || 0); tCnt[r.team_id] = (tCnt[r.team_id] || 0) + 1 })
@@ -164,7 +166,7 @@ export async function renderAdmin(P, ui) {
   const fail = e => toast(e.message || String(e))
   const reload = () => renderAdmin(P, ui)
 
-  const TABS = [["pend", "Pendientes", reports.length + txs.length], ["season", "Temporada"], ["rules", "Reglas y puntos"], ["teams", "Conferencias y equipos"], ["pool", "Pool y precios"], ["draft", "Draft"], ["cal", "Calendario"], ["cards", "Emporio"], ["roles", "Roles y usuarios"], ["content", "Contenido"]].filter(([k]) => allowed.includes(k))
+  const TABS = [["pend", "Pendientes", reports.length + txs.length + profReqs.length], ["season", "Temporada"], ["rules", "Reglas y puntos"], ["teams", "Conferencias y equipos"], ["pool", "Pool y precios"], ["draft", "Draft"], ["cal", "Calendario"], ["cards", "Emporio"], ["roles", "Roles y usuarios"], ["content", "Contenido"]].filter(([k]) => allowed.includes(k))
   const tabs = el.querySelector("#admTabs")
   tabs.innerHTML = TABS.map(([k, l, n]) => `<button type="button" data-t="${k}" aria-pressed="${tab === k}">${l}${n ? `<span class="bdg">${n}</span>` : ""}</button>`).join("")
   tabs.onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; tab = b.dataset.t; try { sessionStorage.setItem("ppvAdmTab", tab) } catch (e) { } tabs.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); draw() }
@@ -202,7 +204,13 @@ export async function renderAdmin(P, ui) {
         <div class="mons">${esc(tname(t.team_a))} da: ${esc((t.give || []).join(", "))}</div><div class="mons">${esc(tname(t.team_b))} da: ${esc((t.receive || []).join(", "))}</div>
         <div class="mons">${esc(tname(t.team_a))}: ${teamState(t.team_a)} · ${esc(tname(t.team_b))}: ${teamState(t.team_b)}</div>
         <div class="acts"><button class="btn sm" data-at="${t.id}">Aprobar</button><button class="btn ghost sm" data-rt="${t.id}">Rechazar</button></div></div>`).join("") || "<p>No hay trades por aprobar.</p>"}
-        ${waiting.length ? `<p class="hint" style="margin-top:14px">Esperando respuesta del otro trainer: ${waiting.map(t => `${esc(tname(t.team_a))} → ${esc(tname(t.team_b))} (${esc((t.give || []).join(", "))} por ${esc((t.receive || []).join(", "))})`).join(" · ")}</p>` : ""}</div></div>`
+        ${waiting.length ? `<p class="hint" style="margin-top:14px">Esperando respuesta del otro trainer: ${waiting.map(t => `${esc(tname(t.team_a))} → ${esc(tname(t.team_b))} (${esc((t.give || []).join(", "))} por ${esc((t.receive || []).join(", "))})`).join(" · ")}</p>` : ""}</div>
+      <div class="card-a"><h3>Cambios de perfil (${profReqs.length})</h3>${profReqs.map(r => { const t = teams.find(x => x.id === r.team_id) || {}, x = st.find(y => y.team_id === r.team_id) || {}
+        const row = (lab, a, b) => `<tr><td>${lab}</td><td style="color:var(--mute)">${esc(a || "—")}</td><td>${(a || "") === (b || "") ? esc(b || "—") : `<b style="color:var(--volt)">${esc(b || "—")}</b>`}</td></tr>`
+        return `<div class="q-item"><header><b>${esc(tname(r.team_id))}</b><span class="pill">${new Date(r.created_at).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span></header>
+        <div class="atbl-w"><table class="atbl"><thead><tr><th></th><th>Actual</th><th>Nuevo</th></tr></thead><tbody>
+          ${row("Trainer", x.coach_name || t.coach_name, r.coach_name)}${row("Título", t.coach_title, r.coach_title)}${row("Champions ID", t.champions_id, r.champions_id)}${row("Pokémon favorito", t.favorite_pokemon, r.favorite_pokemon)}</tbody></table></div>
+        <div class="acts"><button class="btn sm" data-pa="${r.id}">Aprobar</button><button class="btn ghost sm" data-pr="${r.id}">Rechazar</button></div></div>` }).join("") || "<p>No hay cambios de perfil pendientes.</p>"}</div></div>`
     body.onclick = async e => {
       const b = e.target.closest("button"); if (!b) return
       b.disabled = true
@@ -220,6 +228,8 @@ export async function renderAdmin(P, ui) {
           toast(n ? `Aprobado. ${n} solicitud(es) que ya no se podian cumplir se rechazaron solas.` : "Movimiento aprobado.")
         }
         if (b.dataset.rt) { await rpc("reject_transaction", { p_transaction_id: b.dataset.rt }); toast("Movimiento rechazado.") }
+        if (b.dataset.pa) { await rpc("review_profile_change", { p_id: b.dataset.pa, p_approve: true }); toast("Perfil actualizado.") }
+        if (b.dataset.pr) { const note = prompt("Motivo (opcional):") ?? null; await rpc("review_profile_change", { p_id: b.dataset.pr, p_approve: false, p_note: note }); toast("Cambio rechazado.") }
         reload()
       } catch (err) { b.disabled = false; fail(err) }
     }

@@ -1738,3 +1738,8 @@ table.db.dbt{width:100%;min-width:0;table-layout:fixed}
 @keyframes pickPop{0%{transform:scale(.2)}100%{transform:scale(1.18)}}
 .db.dbt .db-spr{max-height:calc(var(--rowh,64px) - 10px);max-width:100%;transform:none}
 @keyframes pickPop{0%{transform:scale(.2)}100%{transform:none}}
+
+/* perfil: seccion de cartas abajo */
+.p-cards-sec .sec-head{align-items:flex-end}
+.p-cards-sec .p-cards{margin-top:6px}
+.p-share .pill{align-self:center}

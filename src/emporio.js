@@ -132,10 +132,11 @@ export function cardSlot(ti) {
   const used = P.CARD_TABLE.filter(c => c.team_id === t.id && c.status === "used").sort((a, b) => (b.used_week || 0) - (a.used_week || 0))[0]
   const max = P.RULES.cards_max_hand || 3
   const coins = mine ? P.MY_COINS : (P.COINS || {})[t.id] ?? 0
-  return `<div class="p-cards"><div class="p-cards-h"><span class="label">Emporio · ${held.length}/${max} cartas</span><span class="p-coins"><i class="coin" aria-hidden="true"></i><b class="num">${coins}</b> moneda${coins === 1 ? "" : "s"}</span></div>
+  return `<section class="p-cards-sec"><div class="sec-head"><div><div class="label">Emporio · ${held.length}/${max} cartas en la mano</div><h2>Sus <em>cartas</em></h2></div><span class="p-coins"><i class="coin" aria-hidden="true"></i><b class="num">${coins}</b> moneda${coins === 1 ? "" : "s"}</span></div><div class="p-cards">
     <div class="p-cards-row">${held.map(c => { const d = c.card_id ? def(c.card_id) : null; return `<div class="p-card-mini" tabindex="0">${d ? cardFace(d) : cardBack(c.category, c.tier)}</div>` }).join("")}
     ${used ? `<div class="p-card-mini used" tabindex="0"><span class="label">Jugó en J${used.used_week}</span>${cardFace(def(used.card_id))}</div>` : ""}</div>
-    ${mine ? `<a class="btn sm" href="#emporio">Ir al Emporio</a>` : `<small>Todos ven el tipo y el tier; la carta se revela cuando la juega.</small>`}</div>`
+    ${!held.length && !used ? `<p class="hint">${mine ? "No tienes cartas todavía." : "No tiene cartas todavía."}</p>` : ""}
+    ${mine ? `<a class="btn sm" href="#emporio">Ir al Emporio</a>` : `<small>Todos ven el tipo y el tier; la carta se revela cuando la juega. Pasa el cursor para verla en grande.</small>`}</div></section>`
 }
 
 let FILTER = { cat: "all", tier: "all" }
