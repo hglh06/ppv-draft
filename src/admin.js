@@ -26,6 +26,27 @@ export const PERMS = [
   ["predictions.play", "Pronosticos", "Hacer pronosticos de cada serie"]
 ]
 
+// ---------- colores: selector + codigo (#hex o rgb) ----------
+const toHex = v => {
+  v = String(v || "").trim()
+  let m = v.match(/^#?([0-9a-f]{6})$/i); if (m) return "#" + m[1].toLowerCase()
+  m = v.match(/^#?([0-9a-f]{3})$/i); if (m) return "#" + m[1].split("").map(c => c + c).join("").toLowerCase()
+  m = v.match(/^(?:rgba?\s*\()?\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*(?:[,\s/]\s*[\d.]+%?)?\s*\)?$/i)
+  if (m && [m[1], m[2], m[3]].every(x => +x <= 255)) return "#" + [m[1], m[2], m[3]].map(x => (+x).toString(16).padStart(2, "0")).join("")
+  return null
+}
+const rgbText = h => { const n = parseInt(h.slice(1), 16); return `${h.toUpperCase()} · rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})` }
+function colorFields(root) {
+  root.querySelectorAll('input[type="color"]:not([data-rgb])').forEach(c => {
+    c.dataset.rgb = "1"
+    const t = document.createElement("input"); t.className = "inp rgb-in"; t.placeholder = "#RRGGBB o rgb(r, g, b)"; t.value = c.value.toUpperCase(); t.title = "Escribe un codigo hex o rgb"
+    const hint = document.createElement("small"); hint.className = "rgb-hint"; hint.textContent = rgbText(c.value)
+    const w = document.createElement("span"); w.className = "rgb-pair"; c.replaceWith(w); w.append(c, t, hint)
+    c.addEventListener("input", () => { t.value = c.value.toUpperCase(); t.classList.remove("bad"); hint.textContent = rgbText(c.value) })
+    t.addEventListener("input", () => { const h = toHex(t.value); t.classList.toggle("bad", !h); if (h) { c.value = h; hint.textContent = rgbText(h) } })
+  })
+}
+
 // ---------- calendario: generadores por formato ----------
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]] } return a }
 // round robin (metodo del circulo); con "weeks" mayor a n-1 se repite con local y visita invertidos
@@ -99,7 +120,7 @@ export async function renderAdmin(P, ui) {
   const { esc, toast, modal } = ui
   const el = document.getElementById("page-admin")
   const can = x => P.PERMS.includes("all") || P.PERMS.includes(x)
-  const TAB_PERM = { pend: ["results.approve", "market.approve"], season: ["season.manage"], rules: ["season.manage"], teams: ["season.manage"], pool: ["pool.manage"], draft: ["draft.manage"], roles: ["roles.manage"], content: ["content.manage"], cards: ["season.manage"] }
+  const TAB_PERM = { pend: ["results.approve", "market.approve"], season: ["season.manage"], rules: ["season.manage"], teams: ["season.manage"], pool: ["pool.manage"], draft: ["draft.manage"], cal: ["draft.manage"], roles: ["roles.manage"], content: ["content.manage"], cards: ["season.manage"] }
   const allowed = Object.keys(TAB_PERM).filter(k => TAB_PERM[k].some(can))
   if (!allowed.length) { el.innerHTML = `<section class="block"><div class="wrap login-box card-a"><h3>Sin acceso</h3><p>${P.USER ? "Tu rol no tiene permisos de administracion." : "Entra con tu cuenta."}</p>${P.USER ? "" : '<a class="btn" href="#login">Entrar</a>'}</div></section>`; return }
   if (!tab || !allowed.includes(tab)) tab = allowed[0]
@@ -143,14 +164,16 @@ export async function renderAdmin(P, ui) {
   const fail = e => toast(e.message || String(e))
   const reload = () => renderAdmin(P, ui)
 
-  const TABS = [["pend", "Pendientes", reports.length + txs.length], ["season", "Temporada"], ["rules", "Reglas y puntos"], ["teams", "Conferencias y equipos"], ["pool", "Pool y precios"], ["draft", "Draft y calendario"], ["cards", "Emporio"], ["roles", "Roles y usuarios"], ["content", "Contenido"]].filter(([k]) => allowed.includes(k))
+  const TABS = [["pend", "Pendientes", reports.length + txs.length], ["season", "Temporada"], ["rules", "Reglas y puntos"], ["teams", "Conferencias y equipos"], ["pool", "Pool y precios"], ["draft", "Draft"], ["cal", "Calendario"], ["cards", "Emporio"], ["roles", "Roles y usuarios"], ["content", "Contenido"]].filter(([k]) => allowed.includes(k))
   const tabs = el.querySelector("#admTabs")
   tabs.innerHTML = TABS.map(([k, l, n]) => `<button type="button" data-t="${k}" aria-pressed="${tab === k}">${l}${n ? `<span class="bdg">${n}</span>` : ""}</button>`).join("")
   tabs.onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; tab = b.dataset.t; try { sessionStorage.setItem("ppvAdmTab", tab) } catch (e) { } tabs.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); draw() }
   const body = el.querySelector("#admBody")
 
   function draw() {
-    ({ pend, season, rules, teams: teamsTab, pool, draft, roles: rolesTab, content, cards: cardsTab })[tab]()
+    if (!body._rgbObs) { body._rgbObs = new MutationObserver(() => colorFields(body)); body._rgbObs.observe(body, { childList: true, subtree: true }) }
+    ({ pend, season, rules, teams: teamsTab, pool, draft, cal: calTab, roles: rolesTab, content, cards: cardsTab })[tab]()
+    colorFields(body)
   }
 
   // ---------- pendientes ----------
@@ -487,8 +510,7 @@ export async function renderAdmin(P, ui) {
           <button class="btn" data-rpc="start_draft">Iniciar</button><button class="btn ghost" data-rpc="pause_draft">Pausar</button><button class="btn ghost" data-rpc="resume_draft">Reanudar</button>
           <button class="btn ghost" data-rpc="force_auto_pick">Forzar autopick</button><button class="btn ghost" data-rpc="undo_last_pick">Deshacer ultimo pick</button><button class="btn ghost" data-rpc="finish_draft">Terminar</button>
           <button class="btn" data-rpc="export_draft_to_rosters">Pasar picks a rosters</button><button class="btn danger" data-rpc="reset_draft">Reiniciar draft</button></div></div>
-      <div class="card-a"><h3>Calendario</h3><p class="hint">Formato: <b>${{ conferences: "Conferencias (round robin en cada una)", table: "Tabla general (todos contra todos)", pots: `Bombos (${settings.pots_count || 3} bombos)` }[fmt]}</b> · ${settings.regular_weeks || "?"} jornadas. Se cambia en "Reglas y puntos". Primero se genera una vista previa; nada se guarda hasta que le das Guardar. Si un equipo queda impar, descansa esa jornada.${settings.reveal_weekly ? " Los jugadores veran cada jornada hasta su fecha de revelado." : ""}</p>
-        <div class="acts"><button class="btn" id="gPrev">Generar vista previa</button><button class="btn ghost" id="gSave" disabled>Guardar calendario</button></div><div id="gOut"></div></div></div>`
+      <div class="card-a"><h3>Calendario</h3><p class="hint">El calendario de la temporada se genera en la pestana <b>Calendario</b>.</p></div></div>`
     const ol = body.querySelector("#dOrd")
     body.onclick = async e => {
       const b = e.target.closest("button"); if (!b) return
@@ -502,21 +524,58 @@ export async function renderAdmin(P, ui) {
           if (["reset_draft", "export_draft_to_rosters"].includes(b.dataset.rpc) && !confirm(b.dataset.rpc === "reset_draft" ? "Esto borra todos los picks. ¿Seguir?" : "Esto reemplaza los rosters de la temporada con los picks. ¿Seguir?")) return
           const r = await rpc(b.dataset.rpc, {}); toast(b.dataset.rpc === "undo_last_pick" ? `Se deshizo el pick de ${r}. El draft quedo en pausa: reanudalo cuando quieras.` : "Listo."); reload()
         }
-        if (b.id === "gPrev") {
-          draft.plan = buildSchedule(fmt, st, settings)
-          const byW = {}; draft.plan.forEach(m => { (byW[m.week] = byW[m.week] || []).push(m) })
-          body.querySelector("#gOut").innerHTML = `<p class="hint" style="margin-top:12px">${draft.plan.length} series en ${Object.keys(byW).length} jornadas.</p><div class="sched-prev">${Object.entries(byW).map(([w, l]) => `<div><b>Jornada ${w}</b>${l.map(m => `<span>${esc(tname(m.a))} <i>vs</i> ${esc(tname(m.b))}</span>`).join("")}</div>`).join("")}</div>`
-          body.querySelector("#gSave").disabled = false
-        }
-        if (b.id === "gSave" && draft.plan) {
-          const { count } = await supabase.from("matches").select("id", { count: "exact", head: true }).eq("season_id", sid).eq("stage", "regular")
-          if (count && !confirm(`Ya hay ${count} series de fase regular. Se borran (si ninguna se ha jugado) y se reemplazan. ¿Seguir?`)) return
-          const n = await rpc("save_schedule", { p_season_id: sid, p_matches: draft.plan.map(m => ({ week: m.week, a: m.a, b: m.b, conference_id: m.conference_id || null })), p_replace: !!count })
-          toast(`${n} series guardadas.`); draft.plan = null; reload()
-        }
       } catch (err) { fail(err) }
     }
     void nMatches
+  }
+
+  // ---------- calendario ----------
+  async function calTab() {
+    body.innerHTML = "<p>Cargando calendario…</p>"
+    const { data: ms } = await supabase.from("matches").select("id,week,team_a,team_b,status").eq("season_id", sid).eq("stage", "regular").order("week")
+    const saved = ms || [], fmt = settings.season_format || "conferences"
+    const inS = st.filter(x => fmt !== "conferences" || x.conference_id)
+    const startISO = settings.schedule_start ? new Date(settings.schedule_start).toLocaleDateString("sv-SE", { timeZone: "America/Mexico_City" }) : ""
+    const day = (start, w, plus) => { const d = new Date(`${start}T12:00:00-06:00`); d.setUTCDate(d.getUTCDate() + 7 * (w - 1) + plus); return d }
+    const fmtD = d => d.toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short", timeZone: "America/Mexico_City" })
+    const weekLabel = (start, w) => start ? `${fmtD(day(start, w, 0))} · se juega ${fmtD(day(start, w, 5))} y ${fmtD(day(start, w, 6))}` : ""
+    const listHtml = (plan, start) => { const byW = {}; plan.forEach(m => { (byW[m.week] = byW[m.week] || []).push(m) })
+      return `<div class="sched-prev">${Object.entries(byW).map(([w, l]) => `<div><b>Jornada ${w}</b>${start ? `<small class="hint">${weekLabel(start, +w)}</small>` : ""}${l.map(m => `<span>${esc(tname(m.a ?? m.team_a))} <i>vs</i> ${esc(tname(m.b ?? m.team_b))}${m.status === "completed" ? " ✓" : ""}</span>`).join("")}</div>`).join("")}</div>` }
+    const auto = inS.length > 1 ? (inS.length % 2 ? inS.length : inS.length - 1) : 0
+    body.innerHTML = `<div class="adm">
+      <div class="card-a"><h3>Generar calendario</h3>
+        <p class="hint">Formato: <b>${{ conferences: "Conferencias (todos contra todos en cada una)", table: "Tabla general (todos contra todos)", pots: `Bombos (${settings.pots_count || 3} bombos)` }[fmt]}</b> · ${inS.length} equipos${fmt === "conferences" ? " con conferencia" : ""}. El formato se cambia en "Reglas y puntos". Se generan todas las jornadas de una vez, sin repetir rival; si los equipos son impares, uno descansa cada jornada. Nada se guarda hasta que le das Guardar.</p>
+        <div class="fgrid">
+          <label class="fld"><span>Jornadas de fase regular${auto ? ` (todos contra todos = ${auto})` : ""}</span><input id="cWeeks" type="number" min="1" value="${settings.regular_weeks ?? auto}"></label>
+          <label class="fld"><span>Lunes de la jornada 1</span><input id="cStart" type="date" value="${startISO}"></label>
+          <label class="fld chk"><input id="cReveal" type="checkbox" ${settings.reveal_weekly ? "checked" : ""}><span>Revelar cada jornada hasta su lunes</span></label>
+        </div>
+        <div class="acts"><button class="btn" id="gPrev">Generar calendario</button><button class="btn ghost" id="gSave" disabled>Guardar calendario</button><span id="gMsg" class="hint"></span></div><div id="gOut"></div></div>
+      <div class="card-a"><h3>Calendario guardado</h3>${saved.length ? `<p class="hint">${saved.length} series en ${new Set(saved.map(m => m.week)).size} jornadas · ${saved.filter(m => m.status === "completed").length} jugadas.</p>${listHtml(saved, startISO)}` : "<p>Todavia no hay calendario guardado.</p>"}</div></div>`
+    let plan = null
+    const readCfg = () => ({ weeks: Math.max(1, parseInt(body.querySelector("#cWeeks").value, 10) || auto || 1), start: body.querySelector("#cStart").value, reveal: body.querySelector("#cReveal").checked })
+    body.onclick = async e => {
+      const b = e.target.closest("button"); if (!b) return
+      try {
+        if (b.id === "gPrev") {
+          const c = readCfg()
+          if (c.start && new Date(`${c.start}T12:00:00-06:00`).getUTCDay() !== 1) body.querySelector("#gMsg").textContent = "Ojo: la fecha de inicio no es lunes."
+          else body.querySelector("#gMsg").textContent = ""
+          plan = buildSchedule(fmt, inS, { ...settings, regular_weeks: c.weeks })
+          body.querySelector("#gOut").innerHTML = `<p class="hint" style="margin-top:12px">Vista previa: ${plan.length} series en ${new Set(plan.map(m => m.week)).size} jornadas. Si no te gusta, genera otra.</p>${listHtml(plan, c.start)}`
+          body.querySelector("#gSave").disabled = false
+        }
+        if (b.id === "gSave" && plan) {
+          const c = readCfg()
+          if (saved.length && !confirm(`Ya hay ${saved.length} series de fase regular. Se borran (si ninguna se ha jugado) y se reemplazan. ¿Seguir?`)) return
+          const row = { regular_weeks: c.weeks, reveal_weekly: c.reveal, schedule_start: c.start ? `${c.start}T00:00:00-06:00` : null }
+          const { error } = settings.id ? await supabase.from("league_settings").update(row).eq("id", settings.id) : await supabase.from("league_settings").insert({ ...row, season_id: sid })
+          if (error) throw error
+          const n = await rpc("save_schedule", { p_season_id: sid, p_matches: plan.map(m => ({ week: m.week, a: m.a, b: m.b, conference_id: m.conference_id || null })), p_replace: !!saved.length })
+          toast(`${n} series guardadas.`); reload()
+        }
+      } catch (err) { fail(err) }
+    }
   }
 
   // ---------- Emporio (cartas) ----------
