@@ -172,11 +172,11 @@ function openProfileEdit() {
   }
 }
 
-// ---------------- Revivir ----------------
+// ---------------- Pocion (item "revive") ----------------
 async function useRevive(restId) {
   const r = (P.RESTS || []).find(x => x.rest_id === restId)
-  if (!confirm(`¿Usar un Revivir en ${r?.pokemon_name || "este Pokemon"}? Deja de descansar y su contador vuelve a 0.`)) return
-  try { await rpc("use_revive", { p_rest: restId }); toast("Revivido."); location.reload() } catch (e) { toast(e.message) }
+  if (!confirm(`¿Usar una Poción en ${r?.pokemon_name || "este Pokémon"}? Deja de descansar y su contador vuelve a 0.`)) return
+  try { await rpc("use_revive", { p_rest: restId }); toast("Poción usada: ya puede jugar."); location.reload() } catch (e) { toast(e.message) }
 }
 
 // ---------------- Matches: series por jugar + reporte ----------------
@@ -285,8 +285,8 @@ function restCard(me) {
   const cnt = x => [R.rest_after_games ? `${x.games_since}/${R.rest_after_games} games` : "", R.rest_after_faints ? `${x.faints_since}/${R.rest_after_faints} faints` : ""].filter(Boolean).join(" · ")
   return `<div class="m-card rest-card" style="--c:var(--azul)"><span class="label">Descanso</span><p>${restRules()}</p>
     <div class="risk">${rows.map(x => `<div class="r ${x.resting || near(x) ? "hot" : ""}"><span style="min-width:140px">${esc(x.pokemon_name)}</span>
-      ${x.resting ? `<span class="pill warn">Descansa ${x.series_left === 1 ? "1 serie" : x.series_left + " series"}</span>${revives && x.rest_id ? `<button type="button" class="btn sm" data-revive="${x.rest_id}" style="margin-left:6px">Revivir</button>` : ""}` : `<b class="num" style="margin-left:auto">${cnt(x)}</b>`}</div>`).join("") || "<p>Tu roster esta vacio.</p>"}</div>
-    ${R.revive_price != null && R.cards_enabled ? `<p class="hint" style="margin-top:10px">Tienes <b>${revives}</b> Revivir. ${revives ? "Úsalo en un Pokemon que esta descansando para que juegue." : `Se compra en el <a href="#emporio">Emporio</a> por ${R.revive_price} monedas.`}</p>` : ""}</div>`
+      ${x.resting ? `<span class="pill warn">Descansa ${x.series_left === 1 ? "1 serie" : x.series_left + " series"}</span>${revives && x.rest_id ? `<button type="button" class="btn sm" data-revive="${x.rest_id}" style="margin-left:6px">Usar Poción</button>` : ""}` : `<b class="num" style="margin-left:auto">${cnt(x)}</b>`}</div>`).join("") || "<p>Tu roster esta vacio.</p>"}</div>
+    ${R.cards_enabled ? `<p class="hint" style="margin-top:10px">Tienes <b>${revives}</b> ${revives === 1 ? "Poción" : "Pociones"}. ${revives ? "Úsala en un Pokémon que está descansando para que juegue." : R.revive_price != null ? `Se compra en el <a href="#emporio">Emporio</a> por ${R.revive_price} monedas.` : `Se venden en el <a href="#emporio">Emporio</a> (precio por definir).`}</p>` : ""}</div>`
 }
 
 // aviso en Pronosticos: cuanto se gana por acertar

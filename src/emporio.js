@@ -108,6 +108,38 @@ function askBuy({ color, kicker, title, html, ok = "Comprar", input = null }) {
     m.el.querySelector(input ? "#askIn" : "#askOk")?.focus()
   })
 }
+// ---------- sonidos del sobre (Web Audio, sin archivos) ----------
+let AC = null
+const ac = () => { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume() } catch (e) { } return AC }
+function noise(dur, { freq = 1200, q = .8, gain = .3, type = "bandpass", start = 0, sweep = null } = {}) {
+  const a = ac(); if (!a) return
+  const t = a.currentTime + start, n = Math.floor(a.sampleRate * dur), buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0)
+  for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1
+  const src = a.createBufferSource(); src.buffer = buf
+  const f = a.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q
+  if (sweep) f.frequency.exponentialRampToValueAtTime(sweep, t + dur)
+  const g = a.createGain(); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(.001, t + dur)
+  src.connect(f); f.connect(g); g.connect(a.destination); src.start(t); src.stop(t + dur)
+}
+function tone(f, dur, { type = "triangle", gain = .18, start = 0, slide = null } = {}) {
+  const a = ac(); if (!a) return
+  const t = a.currentTime + start, o = a.createOscillator(), g = a.createGain()
+  o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur)
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + dur)
+  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + .02)
+}
+const SFX = {
+  drop() { tone(220, .25, { type: "sine", gain: .25, slide: 90 }); noise(.18, { freq: 400, gain: .15, type: "lowpass" }) },
+  shake() { for (let i = 0; i < 6; i++) noise(.07, { freq: 900 + i * 60, gain: .12, start: i * .16, q: 2 }) },
+  rip() { noise(.35, { freq: 2500, sweep: 6000, gain: .35, type: "highpass", q: .5 }); tone(140, .3, { type: "sawtooth", gain: .06, slide: 60 }) },
+  rise() { tone(330, .7, { type: "sine", gain: .12, slide: 990 }) },
+  reveal(tier) {
+    const chords = { 1: [523.25, 659.25, 783.99], 2: [587.33, 739.99, 880, 1174.66], 3: [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98] }[tier] || [523.25, 659.25, 783.99]
+    chords.forEach((f, i) => tone(f, 1.2, { type: i % 2 ? "triangle" : "square", gain: .09, start: i * .07 }))
+    if (tier === 3) { for (let i = 0; i < 10; i++) tone(1800 + Math.random() * 1600, .25, { type: "sine", gain: .05, start: .3 + i * .08 }); noise(.9, { freq: 7000, gain: .06, type: "highpass", start: .2 }) }
+  }
+}
+
 const packHtml = (cat, tier) => { const c = CATS[cat]
   return `<div class="pack" style="--cc:${c.color}"><div class="pack-top"><i></i></div><div class="pack-body"><span class="pack-shine"></span>
     <span class="pack-ico">${catIcon(cat, 34)}</span><b>${esc(c.name)}</b>${pips(tier)}<small>Emporio · ${esc(seasonTag())}</small></div></div>` }
@@ -168,7 +200,7 @@ export function renderEmporio() {
       <div class="emp-prod-info"><span class="label">${CATS[k].name}</span><h3>Tier ${ROMAN[t]}</h3><small class="emp-tn">${TIER_NAME[t]}</small>
         <span class="emp-prod-n">1 al azar de ${n} carta${n === 1 ? "" : "s"}</span></div>
       <div class="emp-prod-buy"><span class="emp-price num">${p}<small>monedas</small></span>
-        ${open() && me ? (why ? `<span class="emp-why">${why}</span>` : `<button type="button" class="btn sm" data-buy="${k}|${t}">Comprar</button>`) : ""}</div></div>`
+        ${(open() && me) || noPrice ? (why ? `<span class="emp-why">${why}</span>` : `<button type="button" class="btn sm" data-buy="${k}|${t}">Comprar</button>`) : ""}</div></div>`
   })).join("")
   el.innerHTML = `<section class="t-hero emp-hero"><div class="wrap"><div class="emp-hero-row"><div>
       <div class="label">Temporada ${P.SEASON.number} · ${esc(P.SEASON.subtitle || "")}</div><h1 class="cards-h1">Emporio</h1>
@@ -181,7 +213,7 @@ export function renderEmporio() {
       ${open() && P.USER && !me ? `<p class="hint">Tu cuenta no tiene equipo en esta temporada, así que no puedes comprar.</p>` : ""}
       <section class="emp-sec" data-fsec><div class="emp-sec-h"><h2>Sobres</h2><span class="label">Precio por tier: I ${price(1)} · II ${price(2)} · III ${price(3)}</span></div>
         <div class="emp-prods">${products}</div></section>
-      ${R.revive_price != null ? reviveSec(me) : ""}
+      ${R.rest_enabled || R.revive_price != null ? reviveSec(me) : ""}
       ${me && (hand.length || myUsed().length) ? `<section class="emp-sec"><div class="emp-sec-h"><h2>Tu mano</h2><span class="label">Usa 1 por jornada · todos la verán</span></div>
         <div class="emp-hand">${hand.map(c => `<div class="hand-c">${cardFace(def(c.card_id))}<button type="button" class="btn sm" data-use="${c.hand_id}">Usar en J${nextWeek()}</button></div>`).join("")}
         ${myUsed().sort((a, b) => b.used_week - a.used_week).slice(0, 4).map(c => `<div class="hand-c used">${cardFace(def(c.card_id))}<span class="label">Usada en J${c.used_week}</span></div>`).join("")}</div></section>` : ""}
@@ -195,29 +227,30 @@ export function renderEmporio() {
   el.onclick = e => { const b = e.target.closest("[data-fchip]"); if (!b) return; const [k, v] = b.dataset.fchip.split(":"); FILTER[k] = v; applyFilter(el) }
 }
 
-// objeto Revivir: evita que un Pokemon descanse
+// objeto Pocion (item "revive"): evita que un Pokemon descanse
 function reviveSec(me) {
   const R = P.RULES, held = (P.ITEMS || []).filter(i => me && i.team_id === me.id && i.item === "revive" && i.status === "held").length
   const bought = (P.ITEMS || []).filter(i => me && i.team_id === me.id && i.item === "revive" && i.status !== "discarded").length
   const capped = R.revive_max_per_team != null && bought >= R.revive_max_per_team
-  const why = !me ? "" : capped ? "Llegaste al tope" : P.MY_COINS < R.revive_price ? "No te alcanza" : ""
+  const noPrice = R.revive_price == null
+  const why = noPrice ? "Precio por definir" : !me ? "" : capped ? "Llegaste al tope" : P.MY_COINS < R.revive_price ? "No te alcanza" : ""
   return `<section class="emp-sec"><div class="emp-sec-h"><h2>Objetos</h2>${R.revive_max_per_team != null ? `<span class="label">Máximo ${R.revive_max_per_team} por temporada</span>` : ""}</div>
     <div class="emp-prods"><div class="emp-prod emp-item" style="--cc:#FFB62E">
-      <div class="emp-prod-art"><div class="emp-revive"><svg viewBox="0 0 24 24" width="54" height="54" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 3l2.6 5.6L20 9.5l-4 4 1 5.8L12 16.6 7 19.3l1-5.8-4-4 5.4-.9z"/></svg></div></div>
-      <div class="emp-prod-info"><span class="label">Objeto</span><h3>Revivir</h3><small class="emp-tn">Cancela un descanso</small>
-        <span class="emp-prod-n">El Pokémon juega y su contador vuelve a 0.${me ? ` Tienes ${held}.` : ""}</span></div>
-      <div class="emp-prod-buy"><span class="emp-price num">${R.revive_price}<small>monedas</small></span>
+      <div class="emp-prod-art"><div class="emp-revive"><svg viewBox="0 0 24 24" width="58" height="58" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M9.5 3h5M10 3v4.2L5.6 15a4.6 4.6 0 0 0 4 6.9h4.8a4.6 4.6 0 0 0 4-6.9L14 7.2V3"/><path d="M7.2 14h9.6" opacity=".8"/><path d="M9.5 17.5h.01M12.5 16.5h.01M11 19h.01"/></svg></div></div>
+      <div class="emp-prod-info"><span class="label">Objeto</span><h3>Poción</h3><small class="emp-tn">Evita el descanso</small>
+        <span class="emp-prod-n">Úsala en un Pokémon que llegó a los faints de descanso: juega su siguiente serie y su contador vuelve a 0.${me ? ` Tienes ${held}.` : ""}</span></div>
+      <div class="emp-prod-buy"><span class="emp-price num">${noPrice ? "—" : R.revive_price}<small>monedas</small></span>
         ${open() && me ? (why ? `<span class="emp-why">${why}</span>` : `<button type="button" class="btn sm" data-buyrevive>Comprar</button>`) : ""}</div></div></div></section>`
 }
 async function buyRevive() {
-  const a = await askBuy({ color: "#FFB62E", kicker: "Objeto", title: "¿Comprar un Revivir?", ok: `Comprar por ${P.RULES.revive_price}`,
+  const a = await askBuy({ color: "#FFB62E", kicker: "Objeto", title: "¿Comprar una Poción?", ok: `Comprar por ${P.RULES.revive_price}`,
     html: `<p>Lo usas desde <b>Mi equipo</b> en un Pokémon que tenga que descansar: juega y su contador vuelve a 0.</p><p class="emp-ask-price"><span class="num">${P.RULES.revive_price}</span> monedas</p><p class="hint">Tienes ${P.MY_COINS}.</p>` })
   if (!a) return
   a.modal.close()
   try {
     const r = await rpc("buy_revive")
     P.ITEMS = P.ITEMS || []; P.ITEMS.push({ id: r.item_id, team_id: myTeamId(), item: "revive", status: "held" }); P.MY_COINS = r.balance; if (P.COINS) P.COINS[myTeamId()] = r.balance
-    ui.toast("Compraste un Revivir. Úsalo desde Mi equipo cuando un Pokémon tenga que descansar."); renderEmporio()
+    ui.toast("Compraste una Poción. Úsala desde Mi equipo cuando un Pokémon tenga que descansar."); renderEmporio()
   } catch (err) { ui.toast(err.message || String(err)) }
 }
 
@@ -236,15 +269,15 @@ async function buy(cat, tier) {
   const stage = m.el.querySelector(".pack-stage"), wait = ms => new Promise(r => setTimeout(r, ms))
   const reqP = rpc("buy_card", { p_category: cat, p_tier: tier })
   try {
-    await wait(60); stage.dataset.st = "1"                 // cae y tiembla
+    ac(); await wait(60); stage.dataset.st = "1"; SFX.drop(); setTimeout(() => SFX.shake(), 600)   // cae y tiembla
     const [r] = await Promise.all([reqP, wait(1500)])
     const d = def(r.card_id)
     stage.querySelector(".pc-slot").outerHTML = cardFace(d)
     P.CARD_TABLE.push({ hand_id: r.hand_id, team_id: myTeamId(), status: "held", category: cat, tier, card_id: r.card_id })
     P.MY_COINS = r.balance; if (P.COINS) P.COINS[myTeamId()] = r.balance
-    stage.dataset.st = "2"; await wait(550)                 // se rompe la bolsa
-    stage.dataset.st = "3"; await wait(900)                 // sale la carta
-    stage.dataset.st = "4"; stage.querySelector(".flip").classList.add("on")   // se voltea
+    stage.dataset.st = "2"; SFX.rip(); await wait(550)       // se rompe la bolsa
+    stage.dataset.st = "3"; SFX.rise(); await wait(900)      // sale la carta
+    stage.dataset.st = "4"; stage.querySelector(".flip").classList.add("on"); SFX.reveal(tier)   // se voltea
     if (tier === 3) stage.classList.add("legend")
     m.el.querySelector("#poTitle").textContent = `¡${d?.name || "Te tocó"}!`
     m.el.querySelector("#poNote").textContent = `Te queda${r.balance === 1 ? "" : "n"} ${r.balance} moneda${r.balance === 1 ? "" : "s"}. Úsala desde tu mano (1 por jornada).`

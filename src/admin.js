@@ -468,6 +468,11 @@ export async function renderAdmin(P, ui) {
         <button class="btn" id="plSave" disabled>Guardar cambios</button></div>
       <div class="atbl-w" style="margin-top:12px"><table class="atbl"><thead><tr><th>Disp.</th><th>Pokemon</th><th>Tipos</th><th>Puntos</th><th title="Cuantos equipos lo pueden tener (si la temporada permite repetidos)">Copias</th><th title="Puntos extra por cada copia ya tomada">Sobrecosto</th></tr></thead><tbody id="plBody"></tbody></table></div>
       ${settings.allow_duplicates ? "" : `<p class="hint" style="margin-top:10px">Los repetidos estan apagados en esta temporada: "Copias" no aplica hasta que los actives en Reglas.</p>`}</div>
+      <div class="card-a"><h3>Repetidos para todo el pool</h3><p class="hint">Pone las mismas copias y el mismo sobrecosto a todos los Pokémon de la temporada de un jalón. Con "Megas sin copia", las Megas quedan con 1 copia y sin sobrecosto.</p>
+        <div class="acts" style="margin-top:0"><label class="fld" style="max-width:160px"><span>Copias por Pokémon</span><input class="inp" id="plAllC" type="number" min="1" max="18" value="2"></label>
+          <label class="fld" style="max-width:160px"><span>Sobrecosto (pts)</span><input class="inp" id="plAllS" type="number" min="0" value="5"></label>
+          <label class="fld chk"><input type="checkbox" id="plAllM" checked><span>Megas sin copia</span></label>
+          <button class="btn" id="plAllGo">Aplicar a todos</button></div></div>
       <div class="card-a"><h3>Carga masiva</h3><p class="hint">Una linea por Pokemon: <code>Nombre,puntos,copias,sobrecosto</code> (copias y sobrecosto opcionales; agrega <code>,no</code> para quitarlo del pool). Ej. <code>Garchomp,18,2,5</code></p>
         <label class="fld"><textarea id="plBulk" placeholder="Garchomp,18&#10;Rotom-Wash,12&#10;Ditto,5,no"></textarea></label>
         <div class="acts"><button class="btn" id="plBulkGo">Aplicar lista</button><label class="fld chk"><input type="checkbox" id="plOnly"><span>Quitar del pool todo lo que no este en la lista</span></label></div></div>
@@ -509,6 +514,11 @@ export async function renderAdmin(P, ui) {
         const r = await rpc("upsert_pool", { p_season_id: sid, p_rows: payload })
         toast(`${r.updated} actualizados${r.missing.length ? `. No encontre: ${r.missing.join(", ")}` : ""}`); pool()
       } catch (err) { fail(err) }
+    }
+    body.querySelector("#plAllGo").onclick = async () => {
+      const c = Math.max(1, parseInt(body.querySelector("#plAllC").value, 10) || 1), sc = Math.max(0, parseInt(body.querySelector("#plAllS").value, 10) || 0), m = body.querySelector("#plAllM").checked
+      if (!confirm(`¿Poner ${c} copia(s) y +${sc} pts de sobrecosto a todos los Pokémon${m ? " (Megas sin copia)" : ""}?`)) return
+      try { const n = await rpc("set_pool_copies", { p_season: sid, p_copies: c, p_surcharge: sc, p_skip_megas: m }); toast(`${n} Pokémon actualizados.${settings.allow_duplicates ? "" : " Ojo: los repetidos están apagados en Reglas."}`); pool() } catch (err) { fail(err) }
     }
     body.querySelector("#plCopy").onclick = async () => {
       if (!confirm("Esto reemplaza todo el pool de esta temporada. ¿Seguir?")) return
@@ -638,8 +648,8 @@ export async function renderAdmin(P, ui) {
           <label class="fld chk"><input name="coins_in_playoffs" type="checkbox" ${settings.coins_in_playoffs ? "checked" : ""}><span>Tambien se ganan monedas en playoffs</span></label>
           <label class="fld"><span>Maximo de cartas en la mano</span>${num("cards_max_hand", settings.cards_max_hand ?? 3, 1)}</label>
           <label class="fld"><span>Cartas basicas al empezar</span>${num("cards_starting", settings.cards_starting ?? 2)}</label>
-          <label class="fld"><span>Precio de Revivir (vacio = no se vende)</span><input name="revive_price" type="number" min="0" value="${settings.revive_price ?? ""}"></label>
-          <label class="fld"><span>Revivir maximo por equipo (vacio = sin tope)</span><input name="revive_max_per_team" type="number" min="0" value="${settings.revive_max_per_team ?? ""}"></label>
+          <label class="fld"><span>Precio de la Poción (vacío = todavía no se vende)</span><input name="revive_price" type="number" min="0" value="${settings.revive_price ?? ""}"></label>
+          <label class="fld"><span>Pociones máximo por equipo (vacío = sin tope)</span><input name="revive_max_per_team" type="number" min="0" value="${settings.revive_max_per_team ?? ""}"></label>
         </div>
         <div class="acts"><button class="btn" id="kSave">Guardar reglas</button><button class="btn ghost" id="kDeal">Repartir cartas iniciales</button></div>
         <p class="hint">"Repartir cartas iniciales" da a cada equipo inscrito ${settings.cards_starting ?? 2} cartas tier I al azar. A quien ya recibio las suyas no le vuelve a dar.</p></div>
