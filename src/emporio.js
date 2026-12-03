@@ -159,6 +159,7 @@ export function renderEmporio() {
       ${open() && P.USER && !me ? `<p class="hint">Tu cuenta no tiene equipo en esta temporada, así que no puedes comprar.</p>` : ""}
       <section class="emp-sec" data-fsec><div class="emp-sec-h"><h2>Sobres</h2><span class="label">Precio por tier: I ${price(1)} · II ${price(2)} · III ${price(3)}</span></div>
         <div class="emp-prods">${products}</div></section>
+      ${R.revive_price != null ? reviveSec(me) : ""}
       ${me && (hand.length || myUsed().length) ? `<section class="emp-sec"><div class="emp-sec-h"><h2>Tu mano</h2><span class="label">Usa 1 por jornada · todos la verán</span></div>
         <div class="emp-hand">${hand.map(c => `<div class="hand-c">${cardFace(def(c.card_id))}<button type="button" class="btn sm" data-use="${c.hand_id}">Usar en J${nextWeek()}</button></div>`).join("")}
         ${myUsed().sort((a, b) => b.used_week - a.used_week).slice(0, 4).map(c => `<div class="hand-c used">${cardFace(def(c.card_id))}<span class="label">Usada en J${c.used_week}</span></div>`).join("")}</div></section>` : ""}
@@ -170,6 +171,29 @@ export function renderEmporio() {
   const hd = document.querySelector("header.nav"); if (hd) el.style.setProperty("--nav-h", ((parseFloat(getComputedStyle(hd).top) || 0) + hd.offsetHeight) + "px")
   applyFilter(el)
   el.onclick = e => { const b = e.target.closest("[data-fchip]"); if (!b) return; const [k, v] = b.dataset.fchip.split(":"); FILTER[k] = v; applyFilter(el) }
+}
+
+// objeto Revivir: evita que un Pokemon descanse
+function reviveSec(me) {
+  const R = P.RULES, held = (P.ITEMS || []).filter(i => me && i.team_id === me.id && i.item === "revive" && i.status === "held").length
+  const bought = (P.ITEMS || []).filter(i => me && i.team_id === me.id && i.item === "revive" && i.status !== "discarded").length
+  const capped = R.revive_max_per_team != null && bought >= R.revive_max_per_team
+  const why = !me ? "" : capped ? "Llegaste al tope" : P.MY_COINS < R.revive_price ? "No te alcanza" : ""
+  return `<section class="emp-sec"><div class="emp-sec-h"><h2>Objetos</h2>${R.revive_max_per_team != null ? `<span class="label">Máximo ${R.revive_max_per_team} por temporada</span>` : ""}</div>
+    <div class="emp-prods"><div class="emp-prod emp-item" style="--cc:#FFB62E">
+      <div class="emp-prod-art"><div class="emp-revive"><svg viewBox="0 0 24 24" width="54" height="54" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 3l2.6 5.6L20 9.5l-4 4 1 5.8L12 16.6 7 19.3l1-5.8-4-4 5.4-.9z"/></svg></div></div>
+      <div class="emp-prod-info"><span class="label">Objeto</span><h3>Revivir</h3><small class="emp-tn">Cancela un descanso</small>
+        <span class="emp-prod-n">El Pokémon juega y su contador vuelve a 0.${me ? ` Tienes ${held}.` : ""}</span></div>
+      <div class="emp-prod-buy"><span class="emp-price num">${R.revive_price}<small>monedas</small></span>
+        ${open() && me ? (why ? `<span class="emp-why">${why}</span>` : `<button type="button" class="btn sm" data-buyrevive>Comprar</button>`) : ""}</div></div></div></section>`
+}
+async function buyRevive() {
+  if (!confirm(`¿Comprar un Revivir por ${P.RULES.revive_price} monedas?`)) return
+  try {
+    const r = await rpc("buy_revive")
+    P.ITEMS = P.ITEMS || []; P.ITEMS.push({ id: r.item_id, team_id: myTeamId(), item: "revive", status: "held" }); P.MY_COINS = r.balance
+    ui.toast("Compraste un Revivir. Úsalo desde Mi equipo cuando un Pokémon tenga que descansar."); renderEmporio()
+  } catch (err) { ui.toast(err.message || String(err)) }
 }
 
 async function buy(cat, tier) {
@@ -210,6 +234,7 @@ export function setupCards(ppv, tools) {
   document.addEventListener("click", e => {
     const b = e.target.closest("[data-buy]"); if (b && !b.disabled) { const [k, t] = b.dataset.buy.split("|"); buy(k, +t); return }
     const u = e.target.closest("[data-use]"); if (u) useCard(u.dataset.use)
+    if (e.target.closest("[data-buyrevive]")) buyRevive()
   })
   if (location.hash === "#tarjetas") location.hash = "#emporio"
 }

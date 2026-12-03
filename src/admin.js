@@ -248,6 +248,12 @@ export async function renderAdmin(P, ui) {
   }
 
   // ---------- reglas ----------
+  const DAYS = ["Lunes", "Martes", "Miercoles", "Jueves", "Viernes", "Sabado", "Domingo"]
+  const parseIv = v => { const m = String(v || "").match(/(?:(\d+) days?)?\s*(\d+):(\d+)/); return m ? { d: +(m[1] || 0), h: +m[2], mi: +m[3] } : { d: 4, h: 23, mi: 59 } }
+  const dlField = (k, label, v) => { const x = parseIv(v)
+    return `<label class="fld"><span>${label}</span><span style="display:flex;gap:6px"><select name="${k}_d">${DAYS.map((d, i) => `<option value="${i}" ${x.d === i ? "selected" : ""}>${d}</option>`).join("")}</select>
+      <input name="${k}_t" type="time" value="${String(x.h).padStart(2, "0")}:${String(x.mi).padStart(2, "0")}"></span></label>` }
+  const readDl = k => { const d = +body.querySelector(`[name="${k}_d"]`).value, [h, mi] = (body.querySelector(`[name="${k}_t"]`).value || "23:59").split(":").map(Number); return `${d} days ${h} hours ${mi} minutes` }
   function rules() {
     body.innerHTML = `<div class="adm"><div class="card-a"><h3>Reglas y sistema de puntos</h3><div class="fgrid">
       ${RULE_FIELDS.map(([k, l, t]) => `<label class="fld"><span>${l}</span><input name="${k}" type="${t}" value="${settings[k] ?? ""}"></label>`).join("")}</div></div>
@@ -266,6 +272,13 @@ export async function renderAdmin(P, ui) {
         <label class="fld"><span>Descansa despues de X faints (vacio = no)</span><input name="rest_after_faints" type="number" min="1" value="${settings.rest_after_faints ?? ""}"></label>
         <label class="fld"><span>Series que descansa</span><input name="rest_series" type="number" min="1" value="${settings.rest_series ?? 1}"></label>
         <label class="fld chk"><input name="rest_in_playoffs" type="checkbox" ${settings.rest_in_playoffs ? "checked" : ""}><span>Contar y descansar tambien en playoffs</span></label>
+      </div></div>
+      <div class="card-a" style="border-color:var(--verde)"><h3>Team sheets</h3>
+      <p class="hint">Cada jugador sube su equipo (paste de Showdown o imagen de Pokemon Champions) desde su serie. Se cuentan desde el lunes de la jornada (el dia de revelado del calendario). Si el equipo uso una carta de Informacion esa jornada, tiene el plazo extendido. Los sheets se abren a los dos cuando ambos presionan "Listo para jugar".</p>
+      <div class="fgrid">
+        <label class="fld chk"><input name="sheets_enabled" type="checkbox" ${settings.sheets_enabled ? "checked" : ""}><span>Activar team sheets</span></label>
+        ${dlField("sheet_deadline", "Plazo normal", settings.sheet_deadline || "4 days 23:59:00")}
+        ${dlField("sheet_deadline_info", "Plazo con carta de Informacion", settings.sheet_deadline_info || "5 days 12:00:00")}
       </div></div>
       <div class="card-a" style="border-color:var(--volt)"><h3>Pokemon repetidos y starters</h3>
       <p class="hint">Repetidos: un Pokemon puede estar en varios equipos; cada copia extra cuesta su precio mas un sobrecosto (copias y sobrecosto se definen por Pokemon en "Pool y precios"). Starter: cada equipo marca sus starters antes de la fase regular y esos no se escapan.</p>
@@ -301,6 +314,8 @@ export async function renderAdmin(P, ui) {
       row.rest_series = Math.max(1, +body.querySelector('[name="rest_series"]').value || 1)
       row.rest_in_playoffs = body.querySelector('[name="rest_in_playoffs"]').checked
       if (row.rest_enabled && row.rest_after_games == null && row.rest_after_faints == null) return toast("Para activar el descanso pon un limite de games o de faints.")
+      row.sheets_enabled = body.querySelector('[name="sheets_enabled"]').checked
+      row.sheet_deadline = readDl("sheet_deadline"); row.sheet_deadline_info = readDl("sheet_deadline_info")
       row.allow_duplicates = body.querySelector('[name="allow_duplicates"]').checked
       row.starters_per_team = +body.querySelector('[name="starters_per_team"]').value || 0
       const mc = body.querySelector('[name="max_copies_per_team"]').value
@@ -532,6 +547,8 @@ export async function renderAdmin(P, ui) {
           <label class="fld chk"><input name="coins_in_playoffs" type="checkbox" ${settings.coins_in_playoffs ? "checked" : ""}><span>Tambien se ganan monedas en playoffs</span></label>
           <label class="fld"><span>Maximo de cartas en la mano</span>${num("cards_max_hand", settings.cards_max_hand ?? 3, 1)}</label>
           <label class="fld"><span>Cartas basicas al empezar</span>${num("cards_starting", settings.cards_starting ?? 2)}</label>
+          <label class="fld"><span>Precio de Revivir (vacio = no se vende)</span><input name="revive_price" type="number" min="0" value="${settings.revive_price ?? ""}"></label>
+          <label class="fld"><span>Revivir maximo por equipo (vacio = sin tope)</span><input name="revive_max_per_team" type="number" min="0" value="${settings.revive_max_per_team ?? ""}"></label>
         </div>
         <div class="acts"><button class="btn" id="kSave">Guardar reglas</button><button class="btn ghost" id="kDeal">Repartir cartas iniciales</button></div>
         <p class="hint">"Repartir cartas iniciales" da a cada equipo inscrito ${settings.cards_starting ?? 2} cartas tier I al azar. A quien ya recibio las suyas no le vuelve a dar.</p></div>
@@ -589,7 +606,8 @@ export async function renderAdmin(P, ui) {
           const row = { cards_enabled: f("cards_enabled").checked, coins_in_playoffs: f("coins_in_playoffs").checked,
             card_price_t1: n("card_price_t1"), card_price_t2: n("card_price_t2"), card_price_t3: n("card_price_t3"),
             coins_per_series_loss: n("coins_per_series_loss"), coins_per_game_loss: n("coins_per_game_loss"),
-            cards_max_hand: Math.max(1, n("cards_max_hand")), cards_starting: n("cards_starting") }
+            cards_max_hand: Math.max(1, n("cards_max_hand")), cards_starting: n("cards_starting"),
+            revive_price: f("revive_price").value === "" ? null : n("revive_price"), revive_max_per_team: f("revive_max_per_team").value === "" ? null : n("revive_max_per_team") }
           const { error } = settings.id ? await supabase.from("league_settings").update(row).eq("id", settings.id) : await supabase.from("league_settings").insert({ ...row, season_id: sid })
           if (error) throw error
           refreshSite("Reglas del Emporio guardadas.")

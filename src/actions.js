@@ -66,6 +66,82 @@ function renderLogin(mode = "in") {
 }
 async function logout() { await supabase.auth.signOut(); location.hash = "#home"; location.reload() }
 
+// ---------------- team sheets: subir, plazo y "Listo para jugar" ----------------
+const fmtDL = d => d ? new Date(d).toLocaleString("es-MX", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/Mexico_City" }) : "sin plazo"
+function sheetBtn(p) {
+  if (!P.RULES.sheets_enabled || P.IS_ARCHIVE || !p.id) return ""
+  const mine = (p.a === P.ME || p.b === P.ME) && can("team.play")
+  if (!mine && !can("results.approve")) return ""
+  return `<button type="button" class="btn ghost sm" data-sheet="${p.id}">${mine ? "Mi team sheet" : "Team sheets"}</button>`
+}
+async function signed(path) {
+  if (!path) return ""
+  const { data } = await supabase.storage.from("teamsheets").createSignedUrl(path, 3600)
+  return data?.signedUrl || ""
+}
+async function openSheet(matchId) {
+  const p = P.PENDING.find(x => x.id === matchId); if (!p) return
+  const A = team(p.a), B = team(p.b), meId = myTeam()?.id
+  const mineSide = p.a === P.ME ? "a" : p.b === P.ME ? "b" : null
+  const [stQ, shQ] = await Promise.all([supabase.rpc("sheet_status", { p_match: matchId }), supabase.from("team_sheets").select("*").eq("match_id", matchId)])
+  const st = stQ.data || [], sheets = shQ.data || []
+  const stOf = t => st.find(x => x.team_id === t.id) || {}
+  const open = st.length === 2 && st.every(x => x.ready)
+  const mineSheet = sheets.find(x => x.team_id === meId) || {}
+  const urls = {}; for (const sh of sheets) urls[sh.team_id] = await signed(sh.image_path)
+  const status = t => { const x = stOf(t); return `<div class="sh-st"><b>${esc(t.n)}</b>
+      <span class="pill ${x.uploaded ? "ok" : ""}">${x.uploaded ? "Equipo subido" : "Sin subir"}</span>
+      <span class="pill ${x.ready ? "ok" : "warn"}">${x.ready ? "Listo" : "No listo"}</span>
+      <small>Plazo: ${fmtDL(x.deadline)}</small></div>` }
+  const view = t => { const sh = sheets.find(x => x.team_id === t.id); if (!sh) return `<div class="sh-view"><h4>${esc(t.n)}</h4><p class="hint">Sin team sheet.</p></div>`
+    return `<div class="sh-view"><h4>${esc(t.n)}</h4>${sh.paste ? `<pre class="sh-paste">${esc(sh.paste)}</pre>` : ""}${urls[t.id] ? `<a href="${urls[t.id]}" target="_blank" rel="noopener"><img class="sh-img" src="${urls[t.id]}" alt="Team sheet de ${esc(t.n)}"></a>` : ""}</div>` }
+  const myDL = mineSide ? stOf(team(P.ME)).deadline : null
+  const late = myDL && new Date(myDL) < new Date()
+  const form = mineSide && !open ? `<div class="sh-form"><h3>Tu equipo</h3>
+      <p class="hint">Pega tu equipo de Pokemon Showdown o sube una imagen de Pokemon Champions. Plazo: <b>${fmtDL(myDL)}</b> (si usaste carta de Informacion esta jornada, tienes hasta el sabado a mediodia). Si lo cambias, tu "Listo" se quita.</p>
+      <label class="fld"><span>Paste de Showdown</span><textarea id="shPaste" class="inp" rows="10" spellcheck="false" ${late ? "disabled" : ""}>${esc(mineSheet.paste || "")}</textarea></label>
+      <label class="fld"><span>Imagen (opcional)</span><input id="shImg" type="file" accept="image/*" ${late ? "disabled" : ""}></label>
+      ${urls[meId] ? `<img class="sh-img sm" src="${urls[meId]}" alt="Tu imagen actual">` : ""}
+      <div class="acts">${late ? `<span class="pill bad">Se cerro tu plazo</span>` : `<button class="btn" id="shSave">Guardar equipo</button>`}
+        ${stOf(team(P.ME)).uploaded ? `<button class="btn ${stOf(team(P.ME)).ready ? "ghost" : ""}" id="shReady" data-on="${stOf(team(P.ME)).ready ? 0 : 1}">${stOf(team(P.ME)).ready ? "Ya no estoy listo" : "Listo para jugar"}</button>` : ""}<span id="shMsg"></span></div>
+      <p class="hint">Los team sheets de los dos se hacen visibles cuando ambos presionan "Listo para jugar". Desde ese momento ya no se pueden editar.</p></div>` : ""
+  const m = modal(`<div class="label">Semana ${p.w} · Team sheets · Open Team Sheet</div><h2>${esc(A.n)} vs ${esc(B.n)}</h2>
+    <div class="sh-sts">${status(A)}${status(B)}</div>
+    ${open ? `<p class="pill ok" style="display:inline-block;margin:8px 0">Los dos estan listos: team sheets abiertos</p><div class="sh-grid">${view(A)}${view(B)}</div>`
+      : can("results.approve") && !mineSide ? `<p class="hint">Como staff ves los dos aunque no esten listos.</p><div class="sh-grid">${view(A)}${view(B)}</div>` : ""}
+    ${form}`, P.CONF[A.c].v)
+  const el = m.el, msg = el.querySelector("#shMsg")
+  const err = e => { if (msg) { msg.className = "msg-err"; msg.textContent = e.message || String(e) } else toast(e.message || String(e)) }
+  el.querySelector("#shSave")?.addEventListener("click", async () => {
+    try {
+      msg.className = ""; msg.textContent = "Guardando…"
+      let path = mineSheet.image_path || null
+      const f = el.querySelector("#shImg").files[0]
+      if (f) {
+        if (f.size > 6 * 1024 * 1024) throw new Error("La imagen pesa mas de 6 MB")
+        const ext = (f.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "")
+        path = `${P.SEASON.id}/${meId}/${matchId}-${Date.now()}.${ext}`
+        const { error } = await supabase.storage.from("teamsheets").upload(path, f, { contentType: f.type, upsert: false })
+        if (error) throw error
+      }
+      await rpc("save_team_sheet", { p_match: matchId, p_paste: el.querySelector("#shPaste").value, p_image_path: path })
+      toast("Equipo guardado. Cuando estes listo, presiona Listo para jugar."); openSheet(matchId)
+    } catch (e) { err(e) }
+  })
+  el.querySelector("#shReady")?.addEventListener("click", async e => {
+    try { const both = await rpc("set_sheet_ready", { p_match: matchId, p_ready: e.target.dataset.on === "1" })
+      toast(both ? "Los dos estan listos: ya pueden ver los team sheets." : e.target.dataset.on === "1" ? "Listo. Falta tu rival." : "Ya no estas listo."); openSheet(matchId)
+    } catch (x) { err(x) }
+  })
+}
+
+// ---------------- Revivir ----------------
+async function useRevive(restId) {
+  const r = (P.RESTS || []).find(x => x.rest_id === restId)
+  if (!confirm(`¿Usar un Revivir en ${r?.pokemon_name || "este Pokemon"}? Deja de descansar y su contador vuelve a 0.`)) return
+  try { await rpc("use_revive", { p_rest: restId }); toast("Revivido."); location.reload() } catch (e) { toast(e.message) }
+}
+
 // ---------------- Matches: series por jugar + reporte ----------------
 function pendingCard(p) {
   const A = team(p.a), B = team(p.b)
@@ -74,7 +150,7 @@ function pendingCard(p) {
   return `<article class="mc pend ${p.a === P.ME || p.b === P.ME ? "mine" : ""}" style="--c:${P.CONF[p.c].v}">
     <div class="side">${window.__crest(A)}<a class="nm" href="#team-${slugT(A)}"><span class="full">${esc(A.n)}</span><span class="short">#${esc(A.ab)}</span></a></div>
     <div class="side">${window.__crest(B)}<a class="nm" href="#team-${slugT(B)}"><span class="full">${esc(B.n)}</span><span class="short">#${esc(B.ab)}</span></a></div>
-    <div class="pend-row"><span class="label">${esc(when)}</span>${p.reported ? `<span class="pill warn">Reporte en revision</span>` : ok ? `<button type="button" class="btn sm" data-report="${p.id}">Reportar resultado</button>` : ""}</div></article>`
+    <div class="pend-row"><span class="label">${esc(when)}</span>${sheetBtn(p)}${p.reported ? `<span class="pill warn">Reporte en revision</span>` : ok ? `<button type="button" class="btn sm" data-report="${p.id}" title="Lo da de alta el ganador">Reportar victoria</button>` : ""}</div></article>`
 }
 const slugT = t => t.n.toLowerCase().replace(/\s+/g, "-")
 
@@ -97,7 +173,7 @@ function openReport(matchId) {
         <label class="fld"><span>Ganador juego ${g + 1}</span><select data-gw="${g}"><option value="">${g < 2 ? "Elige" : "No se jugo"}</option><option value="teamA">${esc(A.n)}</option><option value="teamB">${esc(B.n)}</option></select></label>
         <label class="fld"><span>Replay juego ${g + 1}</span><input type="url" data-gr="${g}" placeholder="https://youtu.be/..."></label>`).join("")}</div></div>
       ${sideTbl(p.a, "a")}${sideTbl(p.b, "b")}
-      <p class="hint" style="color:var(--mute)">Marca ✓ en cada juego en que salio el Pokemon y anota sus KOs (K) y si cayo (D). Los faints cuentan para la regla de escape${P.RULES.faint_limit ? ` (limite: ${P.RULES.faint_limit})` : ""}.${P.RULES.rest_enabled ? " Los games y faints tambien cuentan para el descanso; los que estan descansando no pueden jugar." : ""}</p>
+      <p class="hint" style="color:var(--mute)">La victoria la da de alta el ganador. Marca ✓ en cada juego en que salio el Pokemon y anota sus KOs (K) y si cayo (D). Los faints cuentan para la regla de escape${P.RULES.faint_limit ? ` (limite: ${P.RULES.faint_limit})` : ""}.${P.RULES.rest_enabled ? " Los games y faints tambien cuentan para el descanso; los que estan descansando no pueden jugar." : ""}</p>
       <div class="acts"><button class="btn" id="rpSend">Enviar reporte</button><span id="rpMsg"></span></div>
     </div>`, P.CONF[A.c].v)
   const el = m.el
@@ -167,11 +243,13 @@ function restRules() {
 function restCard(me) {
   const R = P.RULES, rows = (P.RESTS || []).filter(x => x.team_id === me.id)
     .sort((a, b) => (b.resting - a.resting) || (b.games_since - a.games_since) || (b.faints_since - a.faints_since))
+  const revives = (P.ITEMS || []).filter(i => i.team_id === me.id && i.item === "revive" && i.status === "held").length
   const near = x => (R.rest_after_games && x.games_since >= R.rest_after_games - 1) || (R.rest_after_faints && x.faints_since >= R.rest_after_faints - 1)
   const cnt = x => [R.rest_after_games ? `${x.games_since}/${R.rest_after_games} games` : "", R.rest_after_faints ? `${x.faints_since}/${R.rest_after_faints} faints` : ""].filter(Boolean).join(" · ")
-  return `<div class="m-card" style="--c:var(--azul)"><span class="label">Descanso</span><p>${restRules()}</p>
+  return `<div class="m-card rest-card" style="--c:var(--azul)"><span class="label">Descanso</span><p>${restRules()}</p>
     <div class="risk">${rows.map(x => `<div class="r ${x.resting || near(x) ? "hot" : ""}"><span style="min-width:140px">${esc(x.pokemon_name)}</span>
-      ${x.resting ? `<span class="pill warn">Descansa ${x.series_left === 1 ? "1 serie" : x.series_left + " series"}</span>` : `<b class="num" style="margin-left:auto">${cnt(x)}</b>`}</div>`).join("") || "<p>Tu roster esta vacio.</p>"}</div></div>`
+      ${x.resting ? `<span class="pill warn">Descansa ${x.series_left === 1 ? "1 serie" : x.series_left + " series"}</span>${revives && x.rest_id ? `<button type="button" class="btn sm" data-revive="${x.rest_id}" style="margin-left:6px">Revivir</button>` : ""}` : `<b class="num" style="margin-left:auto">${cnt(x)}</b>`}</div>`).join("") || "<p>Tu roster esta vacio.</p>"}</div>
+    ${R.revive_price != null && R.cards_enabled ? `<p class="hint" style="margin-top:10px">Tienes <b>${revives}</b> Revivir. ${revives ? "Úsalo en un Pokemon que esta descansando para que juegue." : `Se compra en el <a href="#emporio">Emporio</a> por ${R.revive_price} monedas.`}</p>` : ""}</div>`
 }
 
 // aviso en Pronosticos: cuanto se gana por acertar
@@ -343,7 +421,7 @@ function nextSeries() {
     ? `<h3>Sin series pendientes</h3><p>Ya jugaste todas tus series programadas.</p>`
     : `<h3>Calendario por publicar</h3><p>Cuando el admin publique el calendario, aqui aparecen tu rival y la semana.</p>`
   const o = team(mine.a === P.ME ? mine.b : mine.a)
-  return `<h3>Semana ${mine.w} vs ${esc(o.n)}</h3><p>${mine.reported ? `<span class="pill warn">Reporte en revision del admin</span>` : `<button type="button" class="btn sm" data-report="${mine.id}">Reportar resultado</button>`} <a class="btn ghost sm" href="#h2h-${P.ME}-${P.TEAMS.indexOf(o)}">Scouting</a></p>`
+  return `<h3>Semana ${mine.w} vs ${esc(o.n)}</h3><p>${mine.reported ? `<span class="pill warn">Reporte en revision del admin</span>` : `<button type="button" class="btn sm" data-report="${mine.id}">Reportar victoria</button>`} ${sheetBtn(mine)} <a class="btn ghost sm" href="#h2h-${P.ME}-${P.TEAMS.indexOf(o)}">Scouting</a></p>`
 }
 function pendingSummary() {
   const me = myTeam(); if (!me) return "<h3>—</h3>"
@@ -394,7 +472,9 @@ export function installHooks(ppv) {
 
 export function afterApp(ppv) {
   P = ppv
-  document.addEventListener("click", e => { const b = e.target.closest("[data-report]"); if (b) openReport(b.dataset.report) })
+  document.addEventListener("click", e => { const b = e.target.closest("[data-report]"); if (b) openReport(b.dataset.report)
+    const sb = e.target.closest("[data-sheet]"); if (sb) openSheet(sb.dataset.sheet)
+    const rv = e.target.closest("[data-revive]"); if (rv) useRevive(rv.dataset.revive) })
   safeRun(mineExtras); safeRun(draftRoom); safeRun(renderPosts); safeRun(revealNote); safeRun(emporioNotice); safeRun(predCoinsNote)
   if (["#login", "#admin", "#temporadas", "#emporio"].includes(location.hash)) window.PPV_ROUTE?.()
 }

@@ -1521,3 +1521,22 @@ img.shiny{filter:drop-shadow(0 0 6px #ffe68a88)}
 /* reporte: Pokemon descansando */
 .rp-tbl tr.resting td{opacity:.5}
 .rp-tbl tr.resting td:first-child{opacity:1}
+
+/* team sheets */
+.sh-sts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 14px}
+.sh-st{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 12px;border:1px solid var(--line,#2a2a2e);border-radius:10px}
+.sh-st b{width:100%;font-family:var(--f-display);text-transform:uppercase}
+.sh-st small{width:100%;color:var(--mute)}
+.sh-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.sh-view h4{margin:0 0 6px;font-family:var(--f-display);text-transform:uppercase}
+.sh-paste{white-space:pre-wrap;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;background:#0b0b0c;border:1px solid var(--line,#2a2a2e);border-radius:8px;padding:10px;max-height:420px;overflow:auto;margin:0}
+.sh-img{max-width:100%;border-radius:8px;border:1px solid var(--line,#2a2a2e);margin-top:8px}
+.sh-img.sm{max-width:220px}
+.sh-form{margin-top:12px;padding-top:12px;border-top:1px solid var(--line,#2a2a2e)}
+.sh-form textarea{font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;width:100%}
+@media (max-width:700px){.sh-sts,.sh-grid{grid-template-columns:1fr}}
+/* Emporio: Revivir */
+.emp-revive{display:grid;place-items:center;width:96px;height:128px;border-radius:12px;color:#FFB62E;background:radial-gradient(circle at 50% 40%,#FFB62E33,#151517 70%);border:1px solid #FFB62E66}
+.rest-card .risk .r{flex-wrap:wrap;gap:4px 8px}
+.rest-card .risk .r b.num{font-size:.85rem;white-space:nowrap}
+.rest-card .risk .r .pill{white-space:nowrap}
