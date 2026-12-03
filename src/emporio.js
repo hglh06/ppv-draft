@@ -137,7 +137,7 @@ export function renderEmporio() {
   const active = P.CARD_DEFS.filter(d => d.active)
   const coins = n => `${n} moneda${n === 1 ? "" : "s"}`
   const chip = (k, v, label, color) => `<button type="button" class="emp-chip" data-fchip="${k}:${v}" ${color ? `style="--cc:${color}"` : ""}>${label}</button>`
-  const earn = `${coins(R.coins_per_series_loss)} por serie perdida${R.coins_per_game_loss ? ` + ${coins(R.coins_per_game_loss)} por game perdido` : ""}`
+  const earn = `${R.coins_loss_close != null && R.coins_loss_close !== R.coins_per_series_loss ? `${coins(R.coins_per_series_loss)} si pierdes 2-0 y ${coins(R.coins_loss_close)} si pierdes 2-1` : `${coins(R.coins_per_series_loss)} por serie perdida`}${R.coins_per_game_loss ? ` + ${coins(R.coins_per_game_loss)} por game perdido` : ""}`
   const products = ORDER.flatMap(k => [1, 2, 3].map(t => {
     const n = active.filter(d => d.category === k && d.tier === t).length; if (!n) return ""
     const p = price(t), why = !me ? "" : hand.length >= max ? "Mano llena" : P.MY_COINS < p ? "No te alcanza" : ""
