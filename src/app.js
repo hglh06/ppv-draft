@@ -4,7 +4,7 @@ const PPV=window.PPV;
 const safe=(f,name)=>{try{return f();}catch(e){console.warn("[PPV] seccion "+(name||"")+":",e);}};
 const SEASON_N=PPV.SEASON.number,SEASON_LABEL=`Temporada ${PPV.SEASON.number}${PPV.SEASON.subtitle?" · "+PPV.SEASON.subtitle:""}`;
 const CKEYS=PPV.CKEYS||["rojo", "azul"];
-const MAXP=PPV.RULES.max_points,PO_PER_CONF=CKEYS.length===1?Math.max(1,PPV.RULES.playoff_teams||8):Math.max(1,Math.round((PPV.RULES.playoff_teams||8)/2));
+const MAXP=PPV.RULES.max_points,PO_PER_CONF=(PPV.GENERAL||CKEYS.length===1)?Math.max(1,PPV.RULES.playoff_teams||8):Math.max(1,Math.round((PPV.RULES.playoff_teams||8)/2));
 // Datos reales de la fase regular (ppvdraftleague.com/standings).
 const TEAMS=PPV.TEAMS;
 const MONS=PPV.MONS;
@@ -28,6 +28,7 @@ if(ME<0)TEAMS[-1]={n:"Invitado",c:"rojo",w:0,l:0,d:0,h:[0,0],ph:true,id:null};
 const ABBR=PPV.ABBR;
 TEAMS.forEach((t,i)=>{t.pts=t.w*PPV.RULES.points_win+t.l*PPV.RULES.points_loss;t.ab=ABBR[i];});if(ME<0){TEAMS[-1].pts=0;TEAMS[-1].ab="";}
 CKEYS.forEach(c=>TEAMS.filter(t=>t.c===c).forEach((t,i)=>{t.rank=i+1;t.q=PPV.HAS_GAMES&&i<PO_PER_CONF;}));
+if(PPV.GENERAL)TEAMS.slice().sort((a,b)=>b.pts-a.pts||b.d-a.d||a.n.localeCompare(b.n)).forEach((t,i)=>{t.gr=i+1;t.q=PPV.HAS_GAMES&&i<PO_PER_CONF;});
 
 const esc=s=>s.replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
 const initials=n=>n.ph?"?":n.n.replace(/^(Los|Las|La|El)\s+/i,"").split(/\s+/).slice(0,2).map(w=>w[0]).join("").toUpperCase();
@@ -75,7 +76,7 @@ addEventListener("scroll",hideTip,{passive:true});
 const STIP={pj:"pj",d:"diff",wp:"wp",pts:"pts"};
 
 /* ticker */
-const tk=TEAMS.filter(t=>t.q).map(t=>`<span><b>#${t.ab}</b> ${CONF[t.c].name} ${t.rank}º · ${t.w}-${t.l} · ${t.d>0?"+":""}${t.d}</span>`).join("")+MONS.slice(0,3).map(m=>`<span>Leaderboard · <b>${m[0]}</b> ${m[1]} KOs</span>`).join("");
+const tk=(PPV.GENERAL?TEAMS.filter(t=>t.q).sort((a,b)=>a.gr-b.gr):TEAMS.filter(t=>t.q)).map(t=>`<span><b>#${t.ab}</b> ${PPV.GENERAL?`${t.gr}º general`:`${CONF[t.c].name} ${t.rank}º`} · ${t.w}-${t.l} · ${t.d>0?"+":""}${t.d}</span>`).join("")+MONS.slice(0,3).map(m=>`<span>Leaderboard · <b>${m[0]}</b> ${m[1]} KOs</span>`).join("");
 const tkE=PPV.IS_ARCHIVE?"":`<span>Proximo · <b>${esc(NEXT_EVENT.label)}</b> · ${fmtEvent()}</span>`;document.getElementById("ticker").innerHTML=tkE+tk+tkE+tk;
 
 
@@ -85,8 +86,8 @@ document.getElementById("tables").innerHTML=CKEYS.map(c=>`
   <div class="th"><h3>${CONF[c].name}</h3><span class="label">Conferencia</span></div>
   <div class="rows">
    <div class="row hd"><span>#</span><span>Equipo</span><span data-tip="wl" tabindex="0">W-L</span><span data-tip="diff" tabindex="0">Diff</span><span style="text-align:right"><span data-tip="pts" tabindex="0">Pts</span></span></div>
-   ${by(c).map(t=>`<div class="row ${t.q?"in":"out"} ${t.rank===PO_PER_CONF+1?"cut":""}">
-     <span class="pos num">${t.rank}</span>
+   ${by(c).map(t=>`<div class="row ${t.q?"in":"out"} ${!PPV.GENERAL&&t.rank===PO_PER_CONF+1?"cut":""}">
+     <span class="pos num">${PPV.GENERAL?t.gr:t.rank}</span>
      <span class="tm">${crest(t)}<span class="full">${esc(t.n)}</span><span class="short">#${t.ab}</span></span>
      <span class="num">${t.w}-${t.l}</span>
      <span class="num">${t.d>0?"+":""}${t.d}</span>
@@ -105,7 +106,7 @@ const q=document.getElementById("q"),sortSel=document.getElementById("sort");
 function card(t){
   const form=Array.from({length:8},(_,i)=>`<i class="${i<t.w?"w":""}"></i>`).join("");
   return `<button type="button" class="card ${t.q?"":"out"} ${TEAMS.indexOf(t)===ME?"mine":""}" data-i="${TEAMS.indexOf(t)}" data-rank="${t.rank}" style="--cc:${CONF[t.c].v}" aria-label="${esc(t.n)}, ${t.w} ganados, ${t.l} perdidos">
-   <div class="top">${crest(t)}<div style="min-width:0"><h3>${esc(t.n)}</h3><div class="chips"><span class="chip ab"><i>#${t.ab}</i></span><span class="chip cf"><i>${CONF[t.c].name} #${t.rank}</i></span>${TEAMS.indexOf(t)===ME?'<span class="chip me"><i>Tu equipo</i></span>':""}${t.q?`<span class="chip q"><i>Playoffs</i></span>`:`<span class="chip x"><i>${PPV.HAS_GAMES?"Eliminado":"Por jugar"}</i></span>`}</div></div></div>
+   <div class="top">${crest(t)}<div style="min-width:0"><h3>${esc(t.n)}</h3><div class="chips"><span class="chip ab"><i>#${t.ab}</i></span><span class="chip cf"><i>${CONF[t.c].name} #${PPV.GENERAL?t.gr:t.rank}</i></span>${TEAMS.indexOf(t)===ME?'<span class="chip me"><i>Tu equipo</i></span>':""}${t.q?`<span class="chip q"><i>Playoffs</i></span>`:`<span class="chip x"><i>${PPV.HAS_GAMES?"Eliminado":"Por jugar"}</i></span>`}</div></div></div>
    <div class="form" aria-hidden="true" title="Victorias sobre 8 semanas">${form}</div>
    <div class="nums"><div><b class="num">${t.w}-${t.l}</b><span>Record</span></div><div><b class="num">${t.d>0?"+":""}${t.d}</b><span>Diff</span></div><div><b class="num">${t.pts}</b><span>Pts</span></div></div>
   </button>`;
@@ -152,15 +153,15 @@ const sign=x=>x>0?"+"+x:""+x;
 TEAMS.slice().sort((a,b)=>b.pts-a.pts||b.d-a.d||a.n.localeCompare(b.n)).forEach((t,i)=>t.gr=i+1);
 const MONS_FULL=PPV.MONS_FULL.map(([n,g,k,d])=>({n,g,k,d,kd:k/(d||1)}));
 const SDEF={rank:1,n:1,w:-1,l:1,d:-1,pts:-1};
-let sView="conf",sKey="rank",sDir=1;
+let sView=PPV.GENERAL&&CKEYS.length>1?"all":"conf",sKey="rank",sDir=1;
 const sortBy=(list,key,dir,tie)=>list.slice().sort((a,b)=>{const x=a[key],y=b[key];const r=typeof x==="string"?x.localeCompare(y):x-y;return (dir===1?r:-r)||tie(a,b);});
 const sth=(k,label,cls="")=>SDEF[k]?`<th class="${cls}"${STIP[k]?` data-tip="${STIP[k]}"`:""} aria-sort="${sKey===k?(sDir===1?"ascending":"descending"):"none"}"><button type="button" data-k="${k}">${label}</button></th>`:`<th class="${cls}"${STIP[k]?` data-tip="${STIP[k]}" tabindex="0"`:""}>${label}</th>`;
 const shead=()=>`<thead><tr>${sth("rank","#","l")}${sth("n","Equipo","l")}${sth("pj","PJ")}${sth("w","W")}${sth("l","L")}${sth("d","Diff")}${sth("wp","% Victorias")}${sth("pts","Pts")}${sth("st","Estado")}</tr></thead>`;
 function srow(t,cut){
   const pj=t.w+t.l,pct=pj?Math.round(t.w/pj*100):0;
-  return `<tr class="${t.q?"in":"out"}${cut&&t.rank===PO_PER_CONF+1?" cut":""}${t.n===TEAMS[ME].n?" mine":""}" style="--c:${CONF[t.c].v}">
-   <td class="pos l">${sView==="conf"?t.rank:t.gr}</td>
-   <td class="l"><span class="tm">${crest(t)}<a class="nm" href="#team-${slug(t)}"><span class="full">${esc(t.n)}</span><span class="short">#${t.ab}</span></a>${t.n===TEAMS[ME].n?'<span class="you">Tu</span>':""}${sView==="all"?`<span class="chip cf" style="--cc:${CONF[t.c].v}"><i>${CONF[t.c].name} #${t.rank}</i></span>`:""}</span></td>
+  return `<tr class="${t.q?"in":"out"}${cut&&!PPV.GENERAL&&t.rank===PO_PER_CONF+1?" cut":""}${t.n===TEAMS[ME].n?" mine":""}" style="--c:${CONF[t.c].v}">
+   <td class="pos l">${sView==="conf"&&!PPV.GENERAL?t.rank:t.gr}</td>
+   <td class="l"><span class="tm">${crest(t)}<a class="nm" href="#team-${slug(t)}"><span class="full">${esc(t.n)}</span><span class="short">#${t.ab}</span></a>${t.n===TEAMS[ME].n?'<span class="you">Tu</span>':""}${sView==="all"?`<span class="chip cf" style="--cc:${CONF[t.c].v}"><i>${CONF[t.c].name} #${PPV.GENERAL?t.gr:t.rank}</i></span>`:""}</span></td>
    <td>${pj}</td><td>${t.w}</td><td>${t.l}</td>
    <td class="${t.d>0?"up":""}">${sign(t.d)}</td>
    <td><span class="wp" aria-hidden="true"><i style="width:${pct}%"></i></span><span class="wpn">${pct}%</span></td>
@@ -170,13 +171,13 @@ function srow(t,cut){
 function renderStandings(){
   const box=document.getElementById("stables");
   if(sView==="power"){box.innerHTML=powerHTML(pWeek);return;}
-  const rk=sView==="conf"?"rank":"gr";
+  const rk=sView==="conf"&&!PPV.GENERAL?"rank":"gr";
   const list=l=>sortBy(l.map(t=>({...t,rank_:t[rk]})),sKey==="rank"?"rank_":sKey,sDir,(a,b)=>a[rk]-b[rk]);
   const tbl=(title,sub,color,l,cut)=>`<div class="table" style="--c:${color}"><div class="th"><h3>${title}</h3><span class="label">${sub}</span></div><div class="rows"><table class="st">${shead()}<tbody>${list(l).map(t=>srow(t,cut)).join("")}</tbody></table></div></div>`;
   const cut=sKey==="rank"&&sDir===1;
   box.innerHTML=sView==="conf"
-    ?CKEYS.map(c=>tbl(CONF[c].name,`${by(c).length} equipos · ${PO_PER_CONF} a playoffs`,CONF[c].v,by(c),cut)).join("")
-    :tbl("General",`${TEAMS.length} equipos${CKEYS.length>1?" · ambas conferencias":""}`,"var(--volt)",TEAMS,false);
+    ?CKEYS.map(c=>tbl(CONF[c].name,PPV.GENERAL?`${by(c).length} equipos · posición en la tabla general`:`${by(c).length} equipos · ${PO_PER_CONF} a playoffs`,CONF[c].v,by(c),cut)).join("")
+    :tbl("General",`${TEAMS.length} equipos${CKEYS.length>1?" · ambas conferencias":""}${PPV.GENERAL?` · top ${PO_PER_CONF} a playoffs`:""}`,"var(--volt)",TEAMS,false);
 }
 document.getElementById("stables").addEventListener("click",e=>{
   const b=e.target.closest("button[data-k]");if(!b)return;
@@ -489,7 +490,7 @@ function resolvePlayoffs(){
 function pslot(ti,from,score,state){
   if(ti==null)return `<div class="ps tbd"><span class="q" aria-hidden="true">?</span><span class="nm"><span>${from}</span></span><b class="sc"></b></div>`;
   const t=TEAMS[ti];
-  return `<div class="ps ${state||""}" style="--c:${CONF[t.c].v}">${crest(t)}<span class="nm"><a href="#team-${slug(t)}">${esc(t.n)}</a><small>${CONF[t.c].name} #${t.rank} · ${t.w}-${t.l}</small></span><b class="sc num">${score??""}</b></div>`;
+  return `<div class="ps ${state||""}" style="--c:${CONF[t.c].v}">${crest(t)}<span class="nm"><a href="#team-${slug(t)}">${esc(t.n)}</a><small>${CONF[t.c].name} #${PPV.GENERAL?t.gr:t.rank} · ${t.w}-${t.l}</small></span><b class="sc num">${score??""}</b></div>`;
 }
 function pmatch(m,title,fromA,fromB,cls,style,extra=""){
   const w=winnerOf(m);let ga=m.seq?[...m.seq].filter(x=>x==="a").length:null,gb=m.seq?m.seq.length-ga:null;if(!m.seq&&w!=null){ga=w===m.a?"W":"";gb=w===m.b?"W":"";}
@@ -524,7 +525,7 @@ function renderPlayoffs(){
   </div>`;
   const entry=t=>t.rank===1?["Semifinal","doble bye"]:t.rank===2?["Cuartos de final","bye en Wild Card"]:["Wild Card","juega desde la primera ronda"];
   const seeds=PPV.SEEDS;
-  document.getElementById("po-seeds").innerHTML=seeds.map(i=>{const t=TEAMS[i],[r,why]=entry(t);return `<a class="sd" href="#team-${slug(t)}" style="--c:${CONF[t.c].v}">${crest(t)}<div><span class="chip cf" style="--cc:${CONF[t.c].v}"><i>${CONF[t.c].name} #${t.rank}</i></span><strong>${esc(t.n)}</strong></div><div class="entry">${t.w}-${t.l} · Entra en <b>${r}</b> (${why})</div></a>`;}).join("");
+  document.getElementById("po-seeds").innerHTML=seeds.map(i=>{const t=TEAMS[i],[r,why]=entry(t);return `<a class="sd" href="#team-${slug(t)}" style="--c:${CONF[t.c].v}">${crest(t)}<div><span class="chip cf" style="--cc:${CONF[t.c].v}"><i>${CONF[t.c].name} #${PPV.GENERAL?t.gr:t.rank}</i></span><strong>${esc(t.n)}</strong></div><div class="entry">${t.w}-${t.l} · Entra en <b>${r}</b> (${why})</div></a>`;}).join("");
   document.querySelectorAll("#po-format .step").forEach(s=>s.classList.toggle("now",s.dataset.r===(champ!=null?"":next)));
 }
 safe(()=>renderPlayoffs(),"renderPlayoffs");
@@ -980,10 +981,10 @@ async function drawChampion(fmt){
 }
 /* 3. tabla de posiciones */
 async function drawTable(fmt,view){
-  const general=view==="all";
+  const general=view==="all"||!!PPV.GENERAL;
   const f=await shareFrame(fmt,cssVar("--volt")||"#FFB62E",general?"TABLA GENERAL":"POSICIONES");const {x,W,story,P}=f;let y=f.y0;
   const imgs=await Promise.all(TEAMS.map(teamImg));
-  txt(x,general?"FASE REGULAR · 18 EQUIPOS":"FASE REGULAR · POR CONFERENCIA",`700 ${story?32:26}px ${FL}`,P.VO,"center",W/2,y);y+=story?36:24;
+  txt(x,general?`FASE REGULAR · ${TEAMS.length} EQUIPOS`:"FASE REGULAR · POR CONFERENCIA",`700 ${story?32:26}px ${FL}`,P.VO,"center",W/2,y);y+=story?36:24;
   const rh=story?56:40,hh=story?62:44,L=80,R=W-80,colX=k=>R-20-(2-k)*(story?150:130);
   const head=(label,bg,fg)=>{x.fillStyle=bg;x.fillRect(L,y,R-L,hh);txt(x,label,`900 ${story?40:32}px ${FD}`,fg,"left",L+20,y+hh*.72);
     ["W-L","DIFF","PTS"].forEach((h,k)=>txt(x,h,`700 ${story?24:20}px ${FL}`,fg,"right",colX(k),y+hh*.68));y+=hh;};

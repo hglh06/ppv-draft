@@ -372,26 +372,26 @@ export async function renderAdmin(P, ui) {
     const cnt = Object.fromEntries(confs.map(c => [c.id, st.filter(x => x.conference_id === c.id).length]))
     body.innerHTML = `<div class="adm">
       <div class="card-a" style="border-color:var(--volt)"><h3>¿Esta temporada tiene conferencias?</h3>
-        <p class="hint">Con conferencias cada una tiene su tabla y su calendario. Sin conferencias todos van en una sola tabla general (o por bombos). Tambien se cambia en "Reglas y puntos".</p>
-        <div id="fmtSeg">${[["conferences", "Sí, con conferencias"], ["table", "No, tabla general"], ["pots", "No, por bombos"]].map(([k, l]) => `<button type="button" class="btn ${fmt === k ? "" : "ghost"}" data-fmt="${k}" aria-pressed="${fmt === k}">${l}</button>`).join("")}</div></div>
-      ${fmt === "conferences" ? `<div class="card-a"><h3>Conferencias</h3><div class="fgrid">${confs.map(c => `
+        <p class="hint">Con conferencias cada una tiene su tabla, su calendario y sus playoffs. Con tabla general los equipos siguen en 2 conferencias (nombre y color, como NFC y AFC), pero todos juegan contra todos y la tabla y los playoffs son generales. Tambien se cambia en "Reglas y puntos".</p>
+        <div id="fmtSeg">${[["conferences", "Conferencias separadas"], ["table", "Tabla general (conferencias de adorno)"], ["pots", "Por bombos"]].map(([k, l]) => `<button type="button" class="btn ${fmt === k ? "" : "ghost"}" data-fmt="${k}" aria-pressed="${fmt === k}">${l}</button>`).join("")}</div></div>
+      ${fmt !== "pots" ? `<div class="card-a"><h3>Conferencias</h3><div class="fgrid">${confs.map(c => `
         <label class="fld"><span>Conferencia ${c.sort} · nombre</span><input data-cn="${c.id}" value="${esc(c.name)}"></label>
         <label class="fld"><span>Color</span><input data-cc="${c.id}" type="color" value="${c.color}"></label>`).join("")}</div>
         <div class="acts"><button class="btn" id="cSave">Guardar conferencias</button></div></div>` : ""}
       <div class="card-a"><h3>Equipos de la temporada</h3>
         <p class="hint">${st.length} equipos inscritos · ${confs.map(c => `${esc(c.name)}: ${cnt[c.id] || 0}`).join(" · ")}${settings.max_teams ? ` · cupo ${esc(settings.max_teams)}` : ""}. El trainer se liga por su cuenta (correo).</p>
-        <div class="atbl-w"><table class="atbl"><thead><tr><th>Juega</th><th>Equipo (nombre en la temporada)</th><th>Abrev.</th>${fmt === "conferences" ? "<th>Conferencia</th>" : ""}${fmt === "pots" ? "<th>Bombo</th>" : ""}<th>Trainer</th><th>Cuenta</th><th>Logo (URL)</th></tr></thead><tbody>
+        <div class="atbl-w"><table class="atbl"><thead><tr><th>Juega</th><th>Equipo (nombre en la temporada)</th><th>Abrev.</th>${fmt !== "pots" ? "<th>Conferencia</th>" : ""}${fmt === "pots" ? "<th>Bombo</th>" : ""}<th>Trainer</th><th>Cuenta</th><th>Logo (URL)</th></tr></thead><tbody>
         ${teams.map(t => { const x = inSeason[t.id]; return `<tr data-tid="${t.id}" class="${x ? "" : "off"}">
           <td><input type="checkbox" data-f="on" ${x ? "checked" : ""}></td>
           <td><input class="inp" data-f="display_name" value="${esc(x?.display_name || t.name)}"></td>
           <td><input class="inp" data-f="abbr" value="${esc(x?.abbr || "")}" maxlength="4" style="width:70px"></td>
-          ${fmt === "conferences" ? `<td><select class="inp" data-f="conference_id"><option value="">Sin asignar</option>${confs.map(c => `<option value="${c.id}" ${x?.conference_id === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></td>` : ""}
+          ${fmt !== "pots" ? `<td><select class="inp" data-f="conference_id"><option value="">Sin asignar</option>${confs.map(c => `<option value="${c.id}" ${x?.conference_id === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></td>` : ""}
           ${fmt === "pots" ? `<td><select class="inp" data-f="pot"><option value="">—</option>${Array.from({ length: nPots }, (_, i) => `<option value="${i + 1}" ${x?.pot === i + 1 ? "selected" : ""}>Bombo ${i + 1}</option>`).join("")}</select></td>` : ""}
           <td><input class="inp" data-f="coach_name" value="${esc(x?.coach_name || t.coach_name || "")}"></td>
           <td><select class="inp" data-f="user_id"><option value="">—</option>${profiles.map(p => `<option value="${p.id}" ${t.user_id === p.id ? "selected" : ""}>${esc(p.email)}</option>`).join("")}</select></td>
           <td><input class="inp" data-f="logo" value="${esc(x?.logo || t.logo || "")}"></td></tr>` }).join("")}
         </tbody></table></div>
-        <div class="acts"><button class="btn" id="tSave">Guardar equipos</button>${fmt === "conferences" ? '<button class="btn ghost" id="tRand">Repartir al azar en conferencias</button>' : ""}${fmt === "pots" ? '<button class="btn ghost" id="tPots">Repartir al azar en bombos</button>' : ""}</div></div>
+        <div class="acts"><button class="btn" id="tSave">Guardar equipos</button>${fmt !== "pots" ? '<button class="btn ghost" id="tRand">Repartir al azar en conferencias</button>' : ""}${fmt === "pots" ? '<button class="btn ghost" id="tPots">Repartir al azar en bombos</button>' : ""}</div></div>
       <div class="card-a"><h3>Equipo nuevo</h3><div class="fgrid">
         <label class="fld"><span>Nombre</span><input id="ntName"></label><label class="fld"><span>Trainer</span><input id="ntCoach"></label>
         <label class="fld"><span>Cuenta</span><select id="ntUser"><option value="">—</option>${profiles.filter(p => !teams.some(t => t.user_id === p.id)).map(p => `<option value="${p.id}">${esc(p.email)}</option>`).join("")}</select></label>
@@ -401,7 +401,7 @@ export async function renderAdmin(P, ui) {
       try {
         if (b.dataset.fmt) {
           if (b.dataset.fmt === fmt) return
-          const lbl = { conferences: "con conferencias", table: "sin conferencias (tabla general)", pots: "sin conferencias (bombos)" }[b.dataset.fmt]
+          const lbl = { conferences: "con conferencias", table: "tabla general (conferencias de adorno)", pots: "sin conferencias (bombos)" }[b.dataset.fmt]
           if (!confirm(`¿Cambiar la temporada a ${lbl}? Si ya hay calendario, vuelve a generarlo en la pestaña Calendario.`)) return
           const row = { season_format: b.dataset.fmt }
           const { error } = settings.id ? await supabase.from("league_settings").update(row).eq("id", settings.id) : await supabase.from("league_settings").insert({ ...row, season_id: sid })

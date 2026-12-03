@@ -66,7 +66,10 @@ export async function loadSeason(season, session) {
   ])
   const RULES = Object.assign({ roster_size: 8, max_points: 60, points_win: 3, points_loss: 0, playoff_teams: 8, max_fa: 10, faint_limit: null, trade_max_diff: 3, best_of: 3, allow_duplicates: false, starters_per_team: 0, season_format: "conferences", pots_count: 3, max_copies_per_team: 1, reveal_weekly: false, schedule_start: null, cards_enabled: false, cards_cutoff: null, cards_scope: "conference", cards_block_after_use: true, pred_coins_enabled: false, pred_coin_tiers: [], pred_min_picks: 4, rest_enabled: false, rest_after_games: null, rest_after_faints: null, rest_series: 1, rest_in_playoffs: false, sheets_enabled: false, revive_price: null, revive_max_per_team: null, coins_loss_close: null }, settingsQ.data || {})
   const confs = confsQ.data || []
-  const FORMAT = RULES.season_format || "conferences", ONE = FORMAT !== "conferences"
+  const FORMAT = RULES.season_format || "conferences", GENERAL = FORMAT !== "conferences"
+  // tabla general con 2 conferencias "de adorno" (como NFC/AFC): cada equipo tiene su conferencia y su color,
+  // pero la tabla, los playoffs y el calendario son generales. Solo bombos queda con una sola tabla sin conferencias.
+  const ONE = GENERAL && !(FORMAT === "table" && confs.length >= 2)
   const KEYS = ONE ? ["rojo"] : ["rojo", "azul"]
   const confKey = {}; confs.slice(0, 2).forEach((c, i) => { confKey[c.id] = KEYS[i] || "azul" })
   const CONF = {
@@ -75,7 +78,7 @@ export async function loadSeason(season, session) {
   }
 
   // ---------- equipos y standings ----------
-  const teamKey = x => ONE ? "rojo" : confKey[x.conference_id]
+  const teamKey = x => ONE ? "rojo" : confKey[x.conference_id] || (GENERAL ? "rojo" : undefined)
   const st = (stQ.data || []).filter(x => teamKey(x))
   const unassigned = (stQ.data || []).filter(x => !teamKey(x))
   const regular = (matchesQ.data || []).filter(m => (m.stage || "regular") === "regular")
@@ -210,6 +213,7 @@ export async function loadSeason(season, session) {
     final: slot("FINAL")
   }
   let SEEDS = [...new Set(po.flatMap(m => [IDX[m.team_a], IDX[m.team_b]]).filter(x => x != null))]
+  if (!SEEDS.length && TEAMS.length && GENERAL) SEEDS = TEAMS.map((t, i) => [t, i]).sort(([a], [b]) => pts(b) - pts(a) || b.d - a.d || a.n.localeCompare(b.n)).slice(0, RULES.playoff_teams || 8).map(([, i]) => i)
   if (!SEEDS.length && TEAMS.length) SEEDS = KEYS.flatMap(k => TEAMS.map((t, i) => [t, i]).filter(([t]) => t.c === k).slice(0, ONE ? (RULES.playoff_teams || 8) : 4).map(([, i]) => i))
 
   // ---------- salon de la fama ----------
@@ -246,7 +250,7 @@ export async function loadSeason(season, session) {
   const COINS = Object.fromEntries((coinsQ.data || []).map(r => [r.team_id, r.coins]))
   const MY_COINS = MY_LEDGER.reduce((s, l) => s + (l.delta || 0), 0)
   return {
-    FORMAT, CKEYS: KEYS, TOTAL_WEEKS, weekHidden, revealLabel, revealAt, DRAFT_SHINY, CARD_DEFS, CARD_TABLE, MY_LEDGER, MY_COINS, RESTS, ITEMS, COINS,
+    FORMAT, GENERAL, CKEYS: KEYS, TOTAL_WEEKS, weekHidden, revealLabel, revealAt, DRAFT_SHINY, CARD_DEFS, CARD_TABLE, MY_LEDGER, MY_COINS, RESTS, ITEMS, COINS,
     SEASON: season, RULES, CONF, CONFS: confs, TEAMS, ABBR, UNASSIGNED: unassigned,
     RAW_MATCHES, MATCH_IDS, GAMES, PENDING, WEEKS, PROFILES, CHAMPIONS_ID,
     MONS, MONS_FULL, POOL, SPRITE, POINTS, TYPES, DRAFT_ORDER, DRAFT_ROUNDS, PLAYOFFS, SEEDS, HOF,
