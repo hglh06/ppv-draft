@@ -98,7 +98,7 @@ async function openSheet(matchId) {
   const myDL = mineSide ? stOf(team(P.ME)).deadline : null
   const late = myDL && new Date(myDL) < new Date()
   const form = mineSide && !open ? `<div class="sh-form"><h3>Tu equipo</h3>
-      <p class="hint">Pega tu equipo de Pokemon Showdown o sube una imagen de Pokemon Champions. Plazo: <b>${fmtDL(myDL)}</b> (si usaste carta de Informacion esta jornada, tienes hasta el sabado a mediodia). Si lo cambias, tu "Listo" se quita.</p>
+      <p class="hint">Pega tu equipo de Pokemon Showdown o sube una imagen de Pokemon Champions. Plazo: <b>${fmtDL(myDL)}</b>${P.RULES.sheet_deadline_info && P.RULES.sheet_deadline_info !== P.RULES.sheet_deadline ? " (si usaste carta de Informacion esta jornada, tu plazo se extiende)" : ""}. Si lo cambias, tu "Listo" se quita.</p>
       <label class="fld"><span>Paste de Showdown</span><textarea id="shPaste" class="inp" rows="10" spellcheck="false" ${late ? "disabled" : ""}>${esc(mineSheet.paste || "")}</textarea></label>
       <label class="fld"><span>Imagen (opcional)</span><input id="shImg" type="file" accept="image/*" ${late ? "disabled" : ""}></label>
       ${urls[meId] ? `<img class="sh-img sm" src="${urls[meId]}" alt="Tu imagen actual">` : ""}

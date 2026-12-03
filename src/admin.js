@@ -274,7 +274,7 @@ export async function renderAdmin(P, ui) {
         <label class="fld chk"><input name="rest_in_playoffs" type="checkbox" ${settings.rest_in_playoffs ? "checked" : ""}><span>Contar y descansar tambien en playoffs</span></label>
       </div></div>
       <div class="card-a" style="border-color:var(--verde)"><h3>Team sheets</h3>
-      <p class="hint">Cada jugador sube su equipo (paste de Showdown o imagen de Pokemon Champions) desde su serie. Se cuentan desde el lunes de la jornada (el dia de revelado del calendario). Si el equipo uso una carta de Informacion esa jornada, tiene el plazo extendido. Los sheets se abren a los dos cuando ambos presionan "Listo para jugar".</p>
+      <p class="hint">Cada jugador sube su equipo (paste de Showdown o imagen de Pokemon Champions) desde su serie. Se cuentan desde el lunes de la jornada (el dia de revelado del calendario). Si quieres prorroga para quien uso una carta de Informacion, pon un plazo mas tarde en "Plazo con carta de Informacion"; si es el mismo, no hay prorroga. Los sheets se abren a los dos cuando ambos presionan "Listo para jugar".</p>
       <div class="fgrid">
         <label class="fld chk"><input name="sheets_enabled" type="checkbox" ${settings.sheets_enabled ? "checked" : ""}><span>Activar team sheets</span></label>
         ${dlField("sheet_deadline", "Plazo normal", settings.sheet_deadline || "4 days 23:59:00")}
