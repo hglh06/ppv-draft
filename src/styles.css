@@ -1725,3 +1725,16 @@ table.db.dbt{width:100%;min-width:0;table-layout:fixed}
 #page-draft.draft-live .db-w{overflow:hidden}
 .db-w:has(table.dbt){overflow:hidden}
 @media (max-width:700px){.db.dbt .rc{width:22px;min-width:22px;font-size:.75rem;padding:2px 0}.db.dbt thead th{padding:4px 0}}
+
+/* tablero: sprite mas grande, numero de pick arriba a la izquierda */
+.db.dbt td>div{position:relative;padding:0}
+.db.dbt td .pn{position:absolute;top:2px;left:3px;font:700 clamp(.45rem,.62vw,.6rem) var(--f-label);letter-spacing:.02em;color:var(--mute);line-height:1;z-index:1}
+.db.dbt .db-spr{max-height:calc(var(--rowh,64px) - 4px);max-width:118%;transform:scale(1.18);transform-origin:center 60%}
+.db.dbt .db-spr.boxi{transform:scale(1.05)}
+.db.dbt td small{position:absolute;right:3px;bottom:2px;line-height:1;z-index:1;text-shadow:0 1px 2px #000}
+.db.dbt td.flash>div{animation:pickFlash 1.2s ease-out}
+.db.dbt td.flash .db-spr{animation:pickPop .6s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pickFlash{0%{background:color-mix(in srgb,var(--volt) 55%,transparent)}100%{background:transparent}}
+@keyframes pickPop{0%{transform:scale(.2)}100%{transform:scale(1.18)}}
+.db.dbt .db-spr{max-height:calc(var(--rowh,64px) - 10px);max-width:100%;transform:none}
+@keyframes pickPop{0%{transform:scale(.2)}100%{transform:none}}

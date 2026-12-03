@@ -407,9 +407,9 @@ function draftBoard() {
     <tbody>${R.map((row, ri) => `<tr class="${live && ds.current_round === ri + 1 ? "cur-r" : ""}"><th class="rc" scope="row">${ri + 1}</th>${P.DRAFT_ORDER.map((ti, ci) => {
       const n = row[ci], T = P.TEAMS[ti], shiny = (P.DRAFT_SHINY || {})[(ri + 1) + "|" + ti], k = `${ri + 1}.${pickNo(ri, ci)}`
       const now = live && !n && ds.current_round === ri + 1 && ds.current_team_id === T.id
-      return `<td class="${ti === P.ME ? "mine" : ""} ${now ? "now" : ""}" style="--c:${P.CONF[T.c]?.v || "var(--volt)"}" title="${n ? esc(`${n} · ${T.n} · pick ${k}`) : `Pick ${k}`}"><div>${n
-        ? `${sprite(n, shiny)}<small>${paid[(ri + 1) + "|" + T.id] ?? P.POINTS[n] ?? "?"}${shiny ? '<i class="shiny-star">✦</i>' : ""}</small>`
-        : `<em>${now ? "…" : ""}</em>`}</div></td>` }).join("")}</tr>`).join("")}</tbody></table>`
+      return `<td class="${ti === P.ME ? "mine" : ""} ${now ? "now" : ""} ${n && DR.flash === (ri + 1) + "|" + T.id ? "flash" : ""}" style="--c:${P.CONF[T.c]?.v || "var(--volt)"}" title="${n ? esc(`${n} · ${T.n} · pick ${k}`) : `Pick ${k}`}"><div>${n
+        ? `<span class="pn">${k}</span>${sprite(n, shiny)}<small>${paid[(ri + 1) + "|" + T.id] ?? P.POINTS[n] ?? "?"}${shiny ? '<i class="shiny-star">✦</i>' : ""}</small>`
+        : `<span class="pn">${k}</span><em>${now ? "…" : ""}</em>`}</div></td>` }).join("")}</tr>`).join("")}</tbody></table>`
   el.scrollLeft = sx; el.scrollTop = sy
   draftFit()
 }
@@ -487,8 +487,30 @@ async function draftPick(n) {
   try { await rpc("make_draft_pick", { p_team_id: c.cur.id, p_pokemon_id: P.MON_ID[n] }); toast(`Elegiste a ${n}.`); await draftRefresh() }
   catch (err) { toast(err.message) } finally { DR.busy = false }
 }
+// sonido de pick (Web Audio, sin archivos): un acorde corto; mas brillante si es tu pick
+let AC = null
+const audio = () => { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume() } catch (e) { } return AC }
+addEventListener("pointerdown", () => audio(), { once: true })
+function pickSound(mine) {
+  const ac = audio(); if (!ac || ac.state !== "running") return
+  const t0 = ac.currentTime, out = ac.createGain(); out.gain.value = .22; out.connect(ac.destination)
+  const notes = mine ? [659.25, 830.61, 987.77, 1318.5] : [523.25, 659.25, 783.99]
+  notes.forEach((f, i) => {
+    const o = ac.createOscillator(), g = ac.createGain(), t = t0 + i * .07
+    o.type = i === notes.length - 1 ? "triangle" : "square"; o.frequency.setValueAtTime(f, t)
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.5, t + .015); g.gain.exponentialRampToValueAtTime(.001, t + .38)
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + .4)
+  })
+}
 async function draftRefresh() {
+  const before = DR.loaded ? DR.picks.length : null
   await draftFetch()
+  DR.loaded = true
+  if (before != null && DR.picks.length > before) {
+    const last = DR.picks[DR.picks.length - 1]
+    pickSound(last && last.team_id === myTeam()?.id)
+    DR.flash = last ? last.round + "|" + last.team_id : null
+  }
   const c = draftCalc()
   setDraftDot(c.live)
   if (P.IS_ARCHIVE) return
