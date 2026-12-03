@@ -214,7 +214,7 @@ export function renderEmporio() {
       ${open() && P.USER && !me ? `<p class="hint">Tu cuenta no tiene equipo en esta temporada, así que no puedes comprar.</p>` : ""}
       <section class="emp-sec" data-fsec><div class="emp-sec-h"><h2>Sobres</h2><span class="label">Cada sobre trae 1 carta al azar</span></div>
         <div class="emp-prods">${products}</div></section>
-      ${R.rest_enabled || R.revive_price != null ? reviveSec(me) : ""}
+      ${R.rest_enabled || R.revive_price != null || slotLocked() ? reviveSec(me) : ""}
       ${me && (hand.length || myUsed().length) ? `<section class="emp-sec"><div class="emp-sec-h"><h2>Tu mano</h2><span class="label">Usa 1 por jornada · todos la verán</span></div>
         <div class="emp-hand">${hand.map(c => `<div class="hand-c">${cardFace(def(c.card_id))}<button type="button" class="btn sm" data-use="${c.hand_id}">Usar en J${nextWeek()}</button></div>`).join("")}
         ${myUsed().sort((a, b) => b.used_week - a.used_week).slice(0, 4).map(c => `<div class="hand-c used">${cardFace(def(c.card_id))}<span class="label">Usada en J${c.used_week}</span></div>`).join("")}</div></section>` : ""}
@@ -229,19 +229,49 @@ export function renderEmporio() {
 }
 
 // objeto Pocion (item "revive"): evita que un Pokemon descanse
+// espacio extra del roster: al inicio se draftean menos Pokemon que el tope; el resto se compra aqui
+export const draftSlots = () => Math.min(P.RULES.draft_slots ?? P.RULES.roster_size, P.RULES.roster_size)
+export const slotLocked = () => draftSlots() < P.RULES.roster_size
+export const rosterCap = teamId => Math.min(P.RULES.roster_size, draftSlots() + (P.ITEMS || []).filter(i => i.team_id === teamId && i.item === "slot" && i.status !== "discarded").length)
+const SLOT_ICON = '<svg viewBox="0 0 24 24" width="58" height="58" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="M12 8v8M8 12h8"/></svg>'
+function slotProd(me) {
+  if (!slotLocked()) return ""
+  const R = P.RULES, cap = me ? rosterCap(me.id) : draftSlots(), full = cap >= R.roster_size, noPrice = R.extra_slot_price == null
+  const why = noPrice ? "Precio por definir" : !me ? "" : full ? "Ya lo tienes" : P.MY_COINS < R.extra_slot_price ? "No te alcanza" : ""
+  return `<div class="emp-prod emp-item" style="--cc:#35D07F">
+      <div class="emp-prod-art"><div class="emp-revive">${SLOT_ICON}</div></div>
+      <div class="emp-prod-info"><span class="label">Roster</span><h3>Espacio extra</h3><small class="emp-tn">Desbloquea el lugar ${R.roster_size}</small>
+        <span class="emp-prod-n">Se draftean ${draftSlots()} Pokémon y el lugar ${R.roster_size} empieza bloqueado. Cómpralo para fichar un agente libre más o recibir un trade de más.${me ? ` Tu roster: ${cap} espacios.` : ""}</span></div>
+      <div class="emp-prod-buy"><span class="emp-price num">${noPrice ? "—" : R.extra_slot_price}<small>monedas</small></span>
+        ${open() && me ? (why ? `<span class="emp-why">${why}</span>` : `<button type="button" class="btn sm" data-buyslot>Comprar</button>`) : ""}</div></div>`
+}
+async function buySlot() {
+  const R = P.RULES
+  const a = await askBuy({ color: "#35D07F", kicker: "Roster", title: "¿Comprar el espacio extra?", ok: `Comprar por ${R.extra_slot_price}`,
+    html: `<p>Tu roster pasa de ${draftSlots()} a ${R.roster_size} espacios por el resto de la temporada. Después llénalo con un agente libre o un trade.</p><p class="emp-ask-price"><span class="num">${R.extra_slot_price}</span> monedas</p><p class="hint">Tienes ${P.MY_COINS}.</p>` })
+  if (!a) return
+  a.modal.close()
+  try {
+    const r = await rpc("buy_slot")
+    P.ITEMS = P.ITEMS || []; P.ITEMS.push({ id: r.item_id, team_id: myTeamId(), item: "slot", status: "used" }); P.MY_COINS = r.balance; if (P.COINS) P.COINS[myTeamId()] = r.balance
+    ui.toast(`Listo: ya tienes ${r.cap} espacios. Ficha a un agente libre para llenarlo.`); renderEmporio()
+  } catch (err) { ui.toast(err.message || String(err)) }
+}
+
 function reviveSec(me) {
   const R = P.RULES, held = (P.ITEMS || []).filter(i => me && i.team_id === me.id && i.item === "revive" && i.status === "held").length
   const bought = (P.ITEMS || []).filter(i => me && i.team_id === me.id && i.item === "revive" && i.status !== "discarded").length
   const capped = R.revive_max_per_team != null && bought >= R.revive_max_per_team
   const noPrice = R.revive_price == null
   const why = noPrice ? "Precio por definir" : !me ? "" : capped ? "Llegaste al tope" : P.MY_COINS < R.revive_price ? "No te alcanza" : ""
-  return `<section class="emp-sec"><div class="emp-sec-h"><h2>Objetos</h2>${R.revive_max_per_team != null ? `<span class="label">Máximo ${R.revive_max_per_team} por temporada</span>` : ""}</div>
-    <div class="emp-prods"><div class="emp-prod emp-item" style="--cc:#FFB62E">
+  const potion = R.rest_enabled || R.revive_price != null
+  return `<section class="emp-sec"><div class="emp-sec-h"><h2>Objetos</h2>${potion && R.revive_max_per_team != null ? `<span class="label">Pociones: máximo ${R.revive_max_per_team} por temporada</span>` : ""}</div>
+    <div class="emp-prods">${slotProd(me)}${potion ? `<div class="emp-prod emp-item" style="--cc:#FFB62E">
       <div class="emp-prod-art"><div class="emp-revive"><svg viewBox="0 0 24 24" width="58" height="58" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M9.5 3h5M10 3v4.2L5.6 15a4.6 4.6 0 0 0 4 6.9h4.8a4.6 4.6 0 0 0 4-6.9L14 7.2V3"/><path d="M7.2 14h9.6" opacity=".8"/><path d="M9.5 17.5h.01M12.5 16.5h.01M11 19h.01"/></svg></div></div>
       <div class="emp-prod-info"><span class="label">Objeto</span><h3>Poción</h3><small class="emp-tn">Evita el descanso</small>
         <span class="emp-prod-n">Úsala en un Pokémon que llegó a los faints de descanso: juega su siguiente serie y su contador vuelve a 0.${me ? ` Tienes ${held}.` : ""}</span></div>
       <div class="emp-prod-buy"><span class="emp-price num">${noPrice ? "—" : R.revive_price}<small>monedas</small></span>
-        ${open() && me ? (why ? `<span class="emp-why">${why}</span>` : `<button type="button" class="btn sm" data-buyrevive>Comprar</button>`) : ""}</div></div></div></section>`
+        ${open() && me ? (why ? `<span class="emp-why">${why}</span>` : `<button type="button" class="btn sm" data-buyrevive>Comprar</button>`) : ""}</div></div>` : ""}</div></section>`
 }
 async function buyRevive() {
   const a = await askBuy({ color: "#FFB62E", kicker: "Objeto", title: "¿Comprar una Poción?", ok: `Comprar por ${P.RULES.revive_price}`,
@@ -308,10 +338,20 @@ export function setupCards(ppv, tools) {
   P = ppv; ui = tools
   P.CARD_DEFS = P.CARD_DEFS || []; P.CARD_TABLE = P.CARD_TABLE || []; P.MY_COINS = P.MY_COINS || 0
   window.__cardSlot = ti => { try { return cardSlot(ti) } catch (e) { return "" } }
+  // espacios bloqueados en el roster del perfil de cada equipo
+  window.__lockedSlots = ti => { try {
+    const t = P.TEAMS[ti]; if (!t || !slotLocked()) return ""
+    const n = (P.PROFILES[ti]?.[5] || []).length, cap = rosterCap(t.id), R = P.RULES
+    if (!n) return ""
+    const free = Math.max(0, cap - n), locked = R.roster_size - cap
+    return Array.from({ length: free }, () => `<article class="pk slot-free"><div class="slot-in"><b>Espacio libre</b><span>Disponible para un agente libre</span></div></article>`).join("")
+      + Array.from({ length: locked }, () => `<article class="pk slot-locked"><div class="slot-in"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><b>Espacio bloqueado</b><span>${ti === P.ME ? `<a href="#emporio">Desbloquéalo en el Emporio</a>` : "Se desbloquea en el Emporio"}</span></div></article>`).join("")
+  } catch (e) { return "" } }
   document.addEventListener("click", e => {
     const b = e.target.closest("[data-buy]"); if (b && !b.disabled) { const [k, t] = b.dataset.buy.split("|"); buy(k, +t); return }
     const u = e.target.closest("[data-use]"); if (u) useCard(u.dataset.use)
     if (e.target.closest("[data-buyrevive]")) buyRevive()
+    if (e.target.closest("[data-buyslot]")) buySlot()
   })
   if (location.hash === "#tarjetas") location.hash = "#emporio"
   // tarjetas del perfil: al pasar el cursor se ven en grande

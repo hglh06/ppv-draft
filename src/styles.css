@@ -1754,3 +1754,11 @@ table.db.dbt{width:100%;min-width:0;table-layout:fixed}
   #stables.two .st .tm{gap:8px}#stables.two .st .tm .logo,#stables.two .st .tm .crest{--sz:28px}
   #stables.two .st .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px;display:inline-block;vertical-align:middle}
 }
+
+/* espacios del roster: libre y bloqueado */
+.pk.slot-free,.pk.slot-locked{display:flex;align-items:center;justify-content:center;min-height:180px;border:2px dashed var(--line);background:transparent}
+.pk.slot-locked{border-color:color-mix(in srgb,var(--mute) 60%,transparent);color:var(--mute)}
+.pk.slot-free{border-color:color-mix(in srgb,var(--volt) 55%,transparent);color:var(--chalk)}
+.pk .slot-in{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:16px}
+.pk .slot-in b{font-family:var(--f-label);letter-spacing:.08em;text-transform:uppercase;font-size:.85rem}
+.pk .slot-in span{font-size:.82rem;color:var(--mute)}.pk .slot-in a{color:var(--volt)}

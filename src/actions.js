@@ -2,7 +2,7 @@
 // sala del draft, archivo de temporadas y mecanica de escape.
 import { supabase, rpc } from "./supabase.js"
 import { renderAdmin } from "./admin.js"
-import { setupCards, renderEmporio, emporioNotice } from "./emporio.js"
+import { setupCards, renderEmporio, emporioNotice, draftSlots, slotLocked, rosterCap } from "./emporio.js"
 
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]))
 export const toast = m => { const t = document.getElementById("toast"); if (!t) return; t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3600) }
@@ -257,7 +257,7 @@ function requestFA(name) {
   const myCopies = mine.filter(r => r[10]).length
   if (isCopy && cap != null && myCopies >= cap) return toast(`${name} ya tiene dueño: seria una copia shiny y ya tienes el maximo de repetidos (${cap}).`)
   const m = modal(`<div class="label">Free agency · waivers</div><h2>Fichar a ${esc(name)}${isCopy ? ' <span class="shiny-tag">✦ Shiny</span>' : ""}</h2>
-    <p>Cuesta <b>${cost} pts</b>${(P.COPIES[name]?.taken || 0) > 0 ? ` (copia ${P.COPIES[name].taken + 1} de ${P.COPIES[name].max}, con sobrecosto)` : ""}. Usas ${used}/${P.RULES.max_points} pts y tienes ${mine.length}/${P.RULES.roster_size} Pokemon.</p>
+    <p>Cuesta <b>${cost} pts</b>${(P.COPIES[name]?.taken || 0) > 0 ? ` (copia ${P.COPIES[name].taken + 1} de ${P.COPIES[name].max}, con sobrecosto)` : ""}. Usas ${used}/${P.RULES.max_points} pts y tienes ${mine.length}/${rosterCap(P.TEAMS[P.ME].id)} Pokemon.${slotLocked() && rosterCap(P.TEAMS[P.ME].id) < P.RULES.roster_size ? ` <a href="#emporio">El lugar ${P.RULES.roster_size} se desbloquea en el Emporio.</a>` : ""}</p>
     <div class="card-a"><h3>¿A quien sueltas?</h3><p class="hint">Opcional si tienes lugar y puntos.</p>
     <div class="fgrid">${mine.map(r => `<label class="fld chk"><input type="checkbox" value="${esc(r[0])}"><span>${esc(r[0])} · ${r[1]} pts</span></label>`).join("") || "<p>Roster vacio</p>"}</div></div>
     <div class="acts"><button class="btn" id="faGo">Enviar solicitud</button><span id="faMsg"></span></div>`)
@@ -421,7 +421,7 @@ async function draftFetch() {
 }
 function draftSyncBoard() {
   const IDX = {}; P.TEAMS.forEach((t, i) => { IDX[t.id] = i })
-  const rounds = Math.max(P.RULES.roster_size || 0, ...DR.picks.map(p => p.round || 0))
+  const rounds = Math.max(draftSlots() || 0, ...DR.picks.map(p => p.round || 0))
   const R = P.DRAFT_ROUNDS; R.length = 0
   if (P.DRAFT_ORDER.length) for (let ri = 0; ri < rounds; ri++) R.push(P.DRAFT_ORDER.map(ti => DR.picks.find(p => p.round === ri + 1 && IDX[p.team_id] === ti)?.pokemon?.name || null))
   const SH = P.DRAFT_SHINY || (P.DRAFT_SHINY = {}); Object.keys(SH).forEach(k => delete SH[k])
@@ -473,7 +473,7 @@ function draftRoomBar(c) {
   if (ds.is_finished) { box.innerHTML = `<div class="dr-room dr-bar"><div><div class="label">Draft</div><h3>Draft terminado</h3></div><button type="button" class="btn ghost sm" data-sharek="draft">⤴ Compartir mi draft</button></div>`; return }
   box.innerHTML = `<div class="dr-room dr-bar ${c.myTurn ? "my-turn" : ""}"><div class="now">${c.cur ? window.__crest(c.cur) : ""}<div><div class="label">Ronda ${ds.current_round} · Pick #${ds.current_pick}${ds.is_paused ? " · PAUSADO" : ""}</div>
       <h3>${c.myTurn && c.cur?.id === myTeam()?.id ? "¡Es tu turno!" : `Turno de ${esc(c.cur?.n || "?")}`}</h3>
-      <span class="hint">${c.used}/${P.RULES.max_points} pts usados · ${c.nPicks}/${P.RULES.roster_size} Pokémon</span></div>
+      <span class="hint">${c.used}/${P.RULES.max_points} pts usados · ${c.nPicks}/${draftSlots()} Pokémon</span></div>
       <div class="timer" id="drTimer">--</div></div>
 </div>`
 }

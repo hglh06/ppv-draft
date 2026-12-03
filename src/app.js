@@ -445,7 +445,7 @@ function renderProfile(ti){
     <section>
       <div class="sec-head"><div><div class="label">${roster.length} Pokemon · ${kills} KOs · ${deaths} caidas</div><h2>El <em>roster</em></h2></div><button type="button" class="btn ghost sh-sm" data-sharek="roster" data-arg="${ti}">⤴ Compartir roster</button></div>
       <div class="p-note"><span>Movimientos de free agency: <strong>${fa}</strong></span><span>Todos obtenidos en el <strong>draft</strong></span></div>
-      <div class="roster-g">${roster.slice().sort((a,b)=>b[1]-a[1]).map(pk).join("")}</div>
+      <div class="roster-g">${roster.slice().sort((a,b)=>b[1]-a[1]).map(pk).join("")}${window.__lockedSlots?window.__lockedSlots(ti):""}</div>
     </section>${window.__cardSlot?window.__cardSlot(ti):""}
     <section>
       <div class="sec-head"><div><div class="label">Debilidades y resistencias del roster</div><h2>Analisis de <em>tipos</em></h2></div></div>

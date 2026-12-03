@@ -64,7 +64,7 @@ export async function loadSeason(season, session) {
     supabase.from("team_items").select("*").eq("season_id", sid),
     supabase.rpc("coin_table", { p_season: sid })
   ])
-  const RULES = Object.assign({ roster_size: 8, max_points: 60, points_win: 3, points_loss: 0, playoff_teams: 8, max_fa: 10, faint_limit: null, trade_max_diff: 3, best_of: 3, allow_duplicates: false, starters_per_team: 0, season_format: "conferences", pots_count: 3, max_copies_per_team: 1, reveal_weekly: false, schedule_start: null, cards_enabled: false, cards_cutoff: null, cards_scope: "conference", cards_block_after_use: true, pred_coins_enabled: false, pred_coin_tiers: [], pred_min_picks: 4, rest_enabled: false, rest_after_games: null, rest_after_faints: null, rest_series: 1, rest_in_playoffs: false, sheets_enabled: false, revive_price: null, revive_max_per_team: null, coins_loss_close: null }, settingsQ.data || {})
+  const RULES = Object.assign({ roster_size: 8, max_points: 60, points_win: 3, points_loss: 0, playoff_teams: 8, max_fa: 10, faint_limit: null, trade_max_diff: 3, best_of: 3, allow_duplicates: false, starters_per_team: 0, season_format: "conferences", pots_count: 3, max_copies_per_team: 1, reveal_weekly: false, schedule_start: null, cards_enabled: false, cards_cutoff: null, cards_scope: "conference", cards_block_after_use: true, pred_coins_enabled: false, pred_coin_tiers: [], pred_min_picks: 4, rest_enabled: false, rest_after_games: null, rest_after_faints: null, rest_series: 1, rest_in_playoffs: false, sheets_enabled: false, revive_price: null, revive_max_per_team: null, coins_loss_close: null, draft_slots: null, extra_slot_price: null }, settingsQ.data || {})
   const confs = confsQ.data || []
   const FORMAT = RULES.season_format || "conferences", GENERAL = FORMAT !== "conferences"
   // tabla general con 2 conferencias "de adorno" (como NFC/AFC): cada equipo tiene su conferencia y su color,
@@ -191,7 +191,7 @@ export async function loadSeason(season, session) {
   const order = (orderQ.data || []).filter(o => IDX[o.team_id] != null)
   const DRAFT_ORDER = order.map(o => IDX[o.team_id])
   const picks = picksQ.data || []
-  const rounds = Math.max(RULES.roster_size || 0, ...picks.map(p => p.round || 0))
+  const rounds = Math.max(Math.min(RULES.draft_slots ?? RULES.roster_size, RULES.roster_size) || 0, ...picks.map(p => p.round || 0))
   const DRAFT_SHINY = {}; picks.forEach(p => { if (p.is_copy && IDX[p.team_id] != null) DRAFT_SHINY[p.round + "|" + IDX[p.team_id]] = true })
   const DRAFT_ROUNDS = Array.from({ length: DRAFT_ORDER.length ? rounds : 0 }, (_, ri) =>
     DRAFT_ORDER.map(ti => picks.find(p => p.round === ri + 1 && IDX[p.team_id] === ti)?.pokemon?.name || null))

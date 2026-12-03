@@ -4,7 +4,7 @@ import { supabase, fetchAll, rpc } from "./supabase.js"
 
 const STATUS = [["setup", "Pretemporada"], ["draft", "Draft"], ["regular", "Fase regular"], ["playoffs", "Playoffs"], ["finished", "Finalizada"]]
 const RULE_FIELDS = [
-  ["max_teams", "Equipos (cupo)", "text"], ["roster_size", "Pokemon por roster", "number"], ["max_points", "Presupuesto de puntos", "number"],
+  ["max_teams", "Equipos (cupo)", "text"], ["roster_size", "Pokemon por roster (tope)", "number"], ["draft_slots", "Espacios para draftear (vacío = todo el roster; los demás se compran en el Emporio)", "number"], ["max_points", "Presupuesto de puntos", "number"],
   ["points_win", "Puntos por serie ganada", "number"], ["points_loss", "Puntos por serie perdida", "number"], ["best_of", "Serie al mejor de", "number"],
   ["playoff_teams", "Equipos a playoffs", "number"], ["max_fa", "Movimientos de FA por equipo", "number"], ["trade_max_diff", "Diferencia max. en trades (pts)", "number"],
   ["draft_pick_seconds", "Segundos por pick", "number"], ["regular_weeks", "Semanas de fase regular", "number"]
@@ -649,6 +649,7 @@ export async function renderAdmin(P, ui) {
           <label class="fld"><span>Maximo de cartas en la mano</span>${num("cards_max_hand", settings.cards_max_hand ?? 3, 1)}</label>
           <label class="fld"><span>Cartas basicas al empezar</span>${num("cards_starting", settings.cards_starting ?? 2)}</label>
           <label class="fld"><span>Precio de la Poción (vacío = todavía no se vende)</span><input name="revive_price" type="number" min="0" value="${settings.revive_price ?? ""}"></label>
+          <label class="fld"><span>Precio del espacio extra de roster (vacío = todavía no se vende)</span><input name="extra_slot_price" type="number" min="0" value="${settings.extra_slot_price ?? ""}"></label>
           <label class="fld"><span>Pociones máximo por equipo (vacío = sin tope)</span><input name="revive_max_per_team" type="number" min="0" value="${settings.revive_max_per_team ?? ""}"></label>
         </div>
         <h3 style="margin-top:18px">Precio de cada sobre</h3>
@@ -715,7 +716,7 @@ export async function renderAdmin(P, ui) {
             coins_per_series_loss: n("coins_per_series_loss"), coins_per_game_loss: n("coins_per_game_loss"),
             coins_loss_close: f("coins_loss_close").value === "" ? null : n("coins_loss_close"),
             cards_max_hand: Math.max(1, n("cards_max_hand")), cards_starting: n("cards_starting"),
-            revive_price: f("revive_price").value === "" ? null : n("revive_price"), revive_max_per_team: f("revive_max_per_team").value === "" ? null : n("revive_max_per_team"),
+            revive_price: f("revive_price").value === "" ? null : n("revive_price"), revive_max_per_team: f("revive_max_per_team").value === "" ? null : n("revive_max_per_team"), extra_slot_price: f("extra_slot_price").value === "" ? null : n("extra_slot_price"),
             pack_prices: Object.fromEntries([...body.querySelectorAll("[data-pp]")].filter(i => i.value !== "").map(i => [i.dataset.pp, Math.max(0, parseInt(i.value, 10) || 0)])) }
           const { error } = settings.id ? await supabase.from("league_settings").update(row).eq("id", settings.id) : await supabase.from("league_settings").insert({ ...row, season_id: sid })
           if (error) throw error
