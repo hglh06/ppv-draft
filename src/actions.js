@@ -361,57 +361,142 @@ async function seasonsPage() {
     </div></div>`
 }
 
-// ---------------- Sala del draft ----------------
-async function draftRoom() {
-  const page = document.getElementById("page-draft"); if (!page || P.IS_ARCHIVE) return
-  const host = page.querySelector(".s-body") || page
-  let box = document.getElementById("drRoom")
-  if (!box) { box = document.createElement("section"); box.id = "drRoom"; host.prepend(box) }
-  const { data: ds } = await supabase.from("draft_state").select("*").eq("season_id", P.SEASON.id).maybeSingle()
-  if (!ds || (!ds.is_active && !ds.is_finished)) { box.innerHTML = P.DRAFT_ORDER.length ? "" : `<div class="dr-room"><div class="label">Draft</div><h3 style="margin:.2em 0">El draft aun no empieza</h3><p style="color:var(--mute)">${esc(P.NEXT_EVENT?.label || "")}</p></div>`; return }
-  if (ds.is_finished) { box.innerHTML = ""; return }
-  const { data: picks } = await supabase.from("draft_picks").select("pokemon_id,team_id,points_paid,is_copy,pokemon:pokemon_id(name)").eq("season_id", P.SEASON.id)
-  const takenN = {}; (picks || []).forEach(p => { const n = p.pokemon?.name; takenN[n] = (takenN[n] || 0) + 1 })
-  const cur = P.TEAMS.find(t => t.id === ds.current_team_id)
-  const myTurn = cur && ((cur.id === myTeam()?.id && can("team.play")) || can("draft.manage"))
-  const curPicks = (picks || []).filter(p => p.team_id === ds.current_team_id)
-  const myPicks = curPicks.map(p => p.pokemon?.name)
-  const used = curPicks.reduce((s, p) => s + (p.points_paid ?? P.POINTS[p.pokemon?.name] ?? 0), 0), left = P.RULES.max_points - used
+// ---------------- Sala del draft (sin recargar) ----------------
+const DR_TYPES = { normal: ["Normal", "#A8A77A"], fire: ["Fuego", "#EE8130"], water: ["Agua", "#6390F0"], electric: ["Electrico", "#F7D02C"], grass: ["Planta", "#7AC74C"], ice: ["Hielo", "#96D9D6"], fighting: ["Lucha", "#D04A44"], poison: ["Veneno", "#B159AF"], ground: ["Tierra", "#E2BF65"], flying: ["Volador", "#A98FF3"], psychic: ["Psiquico", "#F95587"], bug: ["Bicho", "#A6B91A"], rock: ["Roca", "#B6A136"], ghost: ["Fantasma", "#8C6DB8"], dragon: ["Dragon", "#8A5CFF"], dark: ["Siniestro", "#9A7C68"], steel: ["Acero", "#B7B7CE"], fairy: ["Hada", "#E39BC0"] }
+const DR_ICON = t => `https://raw.githubusercontent.com/partywhale/pokemon-type-icons/fcbe6978c61c359680bc07636c3f9bdc0f346b43/icons/${t}.svg`
+const DR = { ds: null, picks: [], q: "", types: [], dup: false, open: false, busy: false, fired: false }
+const typesOfMon = n => String(P.TYPES?.[n] || (P.POOL.find(p => p[0] === n) || [])[2] || "").toLowerCase().split("/").map(x => x.trim()).filter(Boolean)
+function setDraftDot(on) {
+  DR.live = !!on
+  document.querySelectorAll('a[data-page="draft"]').forEach(a => a.classList.toggle("live", !!on))
+  const more = document.querySelector(".nav-more"); if (more) more.classList.toggle("live", !!on && !!more.querySelector('a[data-page="draft"]'))
+  document.getElementById("navToggle")?.classList.toggle("live", !!on)
+}
+// el navbar se reacomoda al cambiar el tamaño: volver a marcar el punto
+window.addEventListener("resize", () => { clearTimeout(setDraftDot.t); setDraftDot.t = setTimeout(() => setDraftDot(DR.live), 300) })
+
+async function draftFetch() {
+  const [dsQ, pkQ] = await Promise.all([
+    supabase.from("draft_state").select("*").eq("season_id", P.SEASON.id).maybeSingle(),
+    supabase.from("draft_picks").select("team_id,round,pick_number,points_paid,is_copy,pokemon:pokemon_id(name)").eq("season_id", P.SEASON.id).order("pick_number")
+  ])
+  DR.ds = dsQ.data || null; DR.picks = pkQ.data || []
+}
+function draftSyncBoard() {
+  const IDX = {}; P.TEAMS.forEach((t, i) => { IDX[t.id] = i })
+  const rounds = Math.max(P.RULES.roster_size || 0, ...DR.picks.map(p => p.round || 0))
+  const R = P.DRAFT_ROUNDS; R.length = 0
+  if (P.DRAFT_ORDER.length) for (let ri = 0; ri < rounds; ri++) R.push(P.DRAFT_ORDER.map(ti => DR.picks.find(p => p.round === ri + 1 && IDX[p.team_id] === ti)?.pokemon?.name || null))
+  const SH = P.DRAFT_SHINY || (P.DRAFT_SHINY = {}); Object.keys(SH).forEach(k => delete SH[k])
+  DR.picks.forEach(p => { if (p.is_copy && IDX[p.team_id] != null) SH[p.round + "|" + IDX[p.team_id]] = true })
+  try { P.hooks.renderDraft?.() } catch (e) { console.warn(e) }
+}
+function draftCalc() {
+  const ds = DR.ds, takenN = {}
+  DR.picks.forEach(p => { const n = p.pokemon?.name; takenN[n] = (takenN[n] || 0) + 1 })
+  const cur = ds ? P.TEAMS.find(t => t.id === ds.current_team_id) : null
+  const live = !!(ds && ds.is_active && !ds.is_finished)
+  const myTurn = live && !ds.is_paused && cur && ((cur.id === myTeam()?.id && can("team.play")) || can("draft.manage"))
+  const curPicks = DR.picks.filter(p => p.team_id === ds?.current_team_id)
+  const used = curPicks.reduce((s, p) => s + (p.points_paid ?? P.POINTS[p.pokemon?.name] ?? 0), 0)
+  const left = P.RULES.max_points - used
   const costOf = n => (P.POINTS[n] ?? 0) + (P.COPIES[n]?.surcharge || 0) * (takenN[n] || 0)
-  const capCopies = P.RULES.max_copies_per_team, myCopies = curPicks.filter(p => p.is_copy).length
-  const copyBlocked = n => (takenN[n] || 0) > 0 && capCopies != null && myCopies >= capCopies
-  const free = P.POOL.filter(p => (takenN[p[0]] || 0) < (P.COPIES[p[0]]?.max || 1) && !myPicks.includes(p[0]))
-  box.innerHTML = `<div class="dr-room"><div class="now">${cur ? window.__crest(cur) : ""}<div><div class="label">Ronda ${ds.current_round} · Pick #${ds.current_pick}${ds.is_paused ? " · PAUSADO" : ""}</div>
-      <h3 style="margin:.1em 0;font-family:var(--f-display);text-transform:uppercase;font-size:1.8rem">Turno de ${esc(cur?.n || "?")}</h3>
-      <span style="color:var(--mute)">${used}/${P.RULES.max_points} pts usados · ${myPicks.length}/${P.RULES.roster_size} Pokemon</span></div>
+  const myCopies = curPicks.filter(p => p.is_copy).length, cap = P.RULES.max_copies_per_team
+  const names = curPicks.map(p => p.pokemon?.name)
+  const blocked = n => names.includes(n) || ((takenN[n] || 0) > 0 && cap != null && myCopies >= cap) || costOf(n) > left
+  const free = P.POOL.filter(p => (takenN[p[0]] || 0) < (P.COPIES[p[0]]?.max || 1))
+  return { ds, cur, live, myTurn, used, left, costOf, blocked, free, takenN, nPicks: names.length }
+}
+function draftRoomBar(c) {
+  const box = document.getElementById("drRoom"); if (!box) return
+  const ds = c.ds
+  if (!ds || (!ds.is_active && !ds.is_finished)) { box.innerHTML = `<div class="dr-room dr-bar"><div><div class="label">Draft</div><h3>El draft aún no empieza</h3><span class="hint">${esc(P.NEXT_EVENT?.label || "")} · Mientras, revisa los Pokémon disponibles abajo.</span></div></div>`; return }
+  if (ds.is_finished) { box.innerHTML = `<div class="dr-room dr-bar"><div><div class="label">Draft</div><h3>Draft terminado</h3></div><button type="button" class="btn ghost sm" data-sharek="draft">⤴ Compartir mi draft</button></div>`; return }
+  box.innerHTML = `<div class="dr-room dr-bar ${c.myTurn ? "my-turn" : ""}"><div class="now">${c.cur ? window.__crest(c.cur) : ""}<div><div class="label">Ronda ${ds.current_round} · Pick #${ds.current_pick}${ds.is_paused ? " · PAUSADO" : ""}</div>
+      <h3>${c.myTurn && c.cur?.id === myTeam()?.id ? "¡Es tu turno!" : `Turno de ${esc(c.cur?.n || "?")}`}</h3>
+      <span class="hint">${c.used}/${P.RULES.max_points} pts usados · ${c.nPicks}/${P.RULES.roster_size} Pokémon</span></div>
       <div class="timer" id="drTimer">--</div></div>
-    ${myTurn && !ds.is_paused ? `<input class="inp" id="drQ" placeholder="Buscar Pokemon libre…" style="margin-top:12px">
-      <div class="pick-list" id="drList">${free.map(p => `<button type="button" data-pk="${esc(p[0])}" ${costOf(p[0]) > left || copyBlocked(p[0]) ? "disabled" : ""} class="${(takenN[p[0]] || 0) > 0 ? "is-shiny" : ""}" title="${copyBlocked(p[0]) ? "Ya tienes el maximo de repetidos" : (takenN[p[0]] || 0) > 0 ? "Seria una copia shiny" : ""}">${p[3] ? `<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/${p[3]}.png" alt="">` : P.SPRITE[p[0]] ? `<img src="${P.SPRITE[p[0]]}" alt="">` : ""}<span>${esc(p[0])}<br><small>${costOf(p[0])} pts${(P.COPIES[p[0]]?.max || 1) > 1 ? ` · copia ${(takenN[p[0]] || 0) + 1}/${P.COPIES[p[0]].max}` : ""}${(takenN[p[0]] || 0) > 0 ? " · ✦ shiny" : ""}</small></span></button>`).join("")}</div>
-      ${cur.id === myTeam()?.id ? `<div class="acts"><button class="btn ghost sm" id="drPass">Pasar turno</button></div>` : ""}` : ""}
-  </div>`
-  const q = box.querySelector("#drQ")
-  if (q) q.oninput = () => box.querySelectorAll("#drList button").forEach(b => { b.hidden = !b.dataset.pk.toLowerCase().includes(q.value.toLowerCase()) })
-  box.onclick = async e => {
-    const b = e.target.closest("[data-pk]"), pass = e.target.closest("#drPass")
-    try {
-      if (b) {
-        if (!confirm(`¿Elegir a ${b.dataset.pk}?`)) return
-        await rpc("make_draft_pick", { p_team_id: cur.id, p_pokemon_id: P.MON_ID[b.dataset.pk] }); location.reload()
-      }
-      if (pass) { await rpc("pass_draft_pick", { p_team_id: cur.id }); location.reload() }
-    } catch (err) { toast(err.message) }
+    ${c.myTurn && c.cur?.id === myTeam()?.id ? `<div class="acts"><button type="button" class="btn ghost sm" id="drPass">Pasar turno</button></div>` : ""}</div>`
+}
+function draftSheet(c) {
+  const page = document.getElementById("page-draft"); if (!page) return
+  let sh = document.getElementById("drSheet")
+  if (c.ds?.is_finished) { sh?.remove(); page.classList.remove("has-sheet"); return }
+  if (!sh) {
+    sh = document.createElement("div"); sh.id = "drSheet"; sh.className = "dr-sheet"
+    sh.innerHTML = `<button type="button" class="dr-sheet-h" id="drSheetT" aria-expanded="false"><span class="grab" aria-hidden="true"></span><b>Pokémon disponibles</b><span class="num" id="drSheetN"></span><small id="drSheetSt"></small><i aria-hidden="true">▲</i></button>
+      <div class="dr-sheet-b"><div class="dr-filt"><input class="inp" id="drQ" placeholder="Buscar por nombre…" autocomplete="off">
+        <div class="dr-types" id="drTypes">${Object.keys(DR_TYPES).map(t => `<button type="button" data-dty="${t}" title="${DR_TYPES[t][0]}" aria-label="${DR_TYPES[t][0]}" style="--c:${DR_TYPES[t][1]}"><img src="${DR_ICON(t)}" alt="" loading="lazy"></button>`).join("")}<button type="button" class="dr-tclear" data-dty="" title="Quitar tipos">✕</button></div>
+        <button type="button" class="dr-dup" id="drDup" aria-pressed="false" title="Ver solo los Pokémon que ya tiene otro equipo y se pueden duplicar (shiny, cuestan más)">✦ Duplicados</button></div>
+        <div class="pick-list" id="drList"></div></div>`
+    page.appendChild(sh); page.classList.add("has-sheet")
+    sh.querySelector("#drSheetT").onclick = () => { DR.open = !DR.open; sh.classList.toggle("open", DR.open); sh.querySelector("#drSheetT").setAttribute("aria-expanded", DR.open) }
+    sh.querySelector("#drQ").oninput = e => { DR.q = e.target.value; draftList() }
+    sh.querySelector("#drDup").onclick = e => { DR.dup = !DR.dup; e.currentTarget.setAttribute("aria-pressed", DR.dup); draftList() }
+    sh.querySelector("#drTypes").onclick = e => { const b = e.target.closest("[data-dty]"); if (!b || b.disabled) return; const t = b.dataset.dty
+      DR.types = !t ? [] : DR.types.includes(t) ? DR.types.filter(x => x !== t) : DR.types.length < 2 ? [...DR.types, t] : DR.types; draftList() }
+    sh.querySelector("#drList").onclick = e => { const b = e.target.closest("[data-pk]"); if (b && !b.disabled) draftPick(b.dataset.pk) }
   }
-  const secs = P.RULES.draft_pick_seconds || 30
+  DR.calc = c; draftList()
+}
+function draftList() {
+  const sh = document.getElementById("drSheet"), c = DR.calc; if (!sh || !c) return
+  sh.querySelectorAll("#drTypes [data-dty]").forEach(b => { const t = b.dataset.dty; if (!t) { b.style.visibility = DR.types.length ? "visible" : "hidden"; return }
+    const on = DR.types.includes(t); b.setAttribute("aria-pressed", on); b.disabled = !on && DR.types.length >= 2 })
+  const q = DR.q.trim().toLowerCase()
+  const pool = c.free.filter(p => DR.dup ? (c.takenN[p[0]] || 0) > 0 : !(c.takenN[p[0]] || 0))
+  const list = pool.filter(p => (!q || p[0].toLowerCase().includes(q)) && DR.types.every(t => typesOfMon(p[0]).includes(t)))
+    .sort((a, b) => c.costOf(b[0]) - c.costOf(a[0]) || a[0].localeCompare(b[0]))
+  sh.querySelector("#drSheetN").textContent = `${list.length}${list.length !== pool.length ? ` de ${pool.length}` : ""}${DR.dup ? " duplicables" : ""}`
+  sh.querySelector("#drSheetSt").textContent = !c.live ? "Solo vista" : c.myTurn ? `Tu turno · te quedan ${c.left} pts` : c.ds.is_paused ? "Draft en pausa" : `Turno de ${c.cur?.n || "?"}`
+  sh.classList.toggle("turn", !!c.myTurn)
+  const sprite = p => p[3] ? `<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/${p[3]}.png" alt="" loading="lazy">` : P.SPRITE[p[0]] ? `<img src="${P.SPRITE[p[0]]}" alt="" loading="lazy">` : ""
+  sh.querySelector("#drList").innerHTML = list.map(p => { const n = p[0], copy = (c.takenN[n] || 0) > 0, off = !c.myTurn || c.blocked(n)
+    return `<button type="button" data-pk="${esc(n)}" ${off ? "disabled" : ""} class="${copy ? "is-shiny" : ""} ${!c.myTurn ? "view" : ""}" title="${copy ? "Sería una copia shiny" : ""}">${sprite(p)}<span>${esc(n)}<br><small>${c.costOf(n)} pts${copy ? " · ✦ shiny" : ""}</small>
+      <span class="dr-ty">${typesOfMon(n).map(t => DR_TYPES[t] ? `<img src="${DR_ICON(t)}" alt="${DR_TYPES[t][0]}" title="${DR_TYPES[t][0]}">` : "").join("")}</span></span></button>` }).join("") || `<p class="hint" style="padding:12px">${DR.dup ? "Todavía no hay Pokémon que se puedan duplicar con esos filtros." : "No hay Pokémon con esos filtros."}</p>`
+}
+async function draftPick(n) {
+  const c = DR.calc; if (!c?.myTurn || DR.busy) return
+  if (!confirm(`¿Elegir a ${n} por ${c.costOf(n)} pts?`)) return
+  DR.busy = true
+  try { await rpc("make_draft_pick", { p_team_id: c.cur.id, p_pokemon_id: P.MON_ID[n] }); toast(`Elegiste a ${n}.`); await draftRefresh() }
+  catch (err) { toast(err.message) } finally { DR.busy = false }
+}
+async function draftRefresh() {
+  await draftFetch()
+  const c = draftCalc()
+  setDraftDot(c.live)
+  if (P.IS_ARCHIVE) return
+  DR.fired = false
+  draftSyncBoard(); draftRoomBar(c); draftSheet(c)
+}
+let draftT = null
+const draftSoon = () => { clearTimeout(draftT); draftT = setTimeout(() => draftRefresh().catch(e => console.warn(e)), 250) }
+async function draftRoom() {
+  const page = document.getElementById("page-draft"); if (!page) return
+  if (!P.IS_ARCHIVE) {
+    const host = page.querySelector(".s-body") || page
+    if (!document.getElementById("drRoom")) { const box = document.createElement("section"); box.id = "drRoom"; host.prepend(box) }
+    page.addEventListener("click", async e => {
+      if (!e.target.closest("#drPass")) return
+      const c = DR.calc; if (!c?.cur) return
+      try { await rpc("pass_draft_pick", { p_team_id: c.cur.id }); await draftRefresh() } catch (err) { toast(err.message) }
+    })
+  }
+  await draftRefresh()
+  if (P.IS_ARCHIVE) return
   clearInterval(draftRoom.t)
   draftRoom.t = setInterval(async () => {
-    const el = document.getElementById("drTimer"); if (!el) return
+    const ds = DR.ds, el = document.getElementById("drTimer"); if (!ds || !ds.is_active || ds.is_finished) return
+    const secs = P.RULES.draft_pick_seconds || 30
     const left = Math.max(0, secs - Math.floor((Date.now() - new Date(ds.turn_started_at)) / 1000))
-    el.textContent = ds.is_paused ? "II" : left + "s"
-    if (left === 0 && !ds.is_paused && !draftRoom.fired) { draftRoom.fired = true; try { await rpc("force_auto_pick", {}) } catch (e) { } location.reload() }
+    if (el) { el.textContent = ds.is_paused ? "II" : left + "s"; el.classList.toggle("low", !ds.is_paused && left <= 10) }
+    if (left === 0 && !ds.is_paused && !DR.fired) { DR.fired = true; try { await rpc("force_auto_pick", {}) } catch (e) { } draftSoon() }
   }, 1000)
-  // tiempo real: si alguien elige, se recarga
+  // tiempo real: cualquier pick o cambio de estado actualiza en su lugar
   if (!draftRoom.ch) draftRoom.ch = supabase.channel("draft-s" + P.SEASON.number)
-    .on("postgres_changes", { event: "*", schema: "public", table: "draft_state", filter: `season_id=eq.${P.SEASON.id}` }, () => location.reload()).subscribe()
+    .on("postgres_changes", { event: "*", schema: "public", table: "draft_state", filter: `season_id=eq.${P.SEASON.id}` }, draftSoon)
+    .on("postgres_changes", { event: "*", schema: "public", table: "draft_picks", filter: `season_id=eq.${P.SEASON.id}` }, draftSoon).subscribe()
 }
 
 // ---------------- Mi equipo: tarjetas de la semana ----------------

@@ -620,6 +620,7 @@ function renderDraft(){
 document.getElementById("drFa").addEventListener("click",e=>{const b=e.target.closest("[data-fa]");if(!b)return;PPV.hooks.requestFA(b.dataset.fa);});
 document.getElementById("meOut").addEventListener("click",()=>PPV.hooks.logout());
 safe(()=>renderDraft(),"renderDraft");
+PPV.hooks.renderDraft=()=>{const w=document.querySelector("#drBoard"),sl=w?w.scrollLeft:0;renderDraft();try{equalizeBoard()}catch(e){}if(w)w.scrollLeft=sl;};
 
 /* tablero del draft: todas las filas toman la altura de la celda mas alta */
 function equalizeBoard(){
@@ -1646,7 +1647,7 @@ safe(()=>refreshLeaderNicks(),"refreshLeaderNicks");
 /* routing */
 function route(){
   const h=location.hash.slice(1);
-  const PAGES=["home","teams","standings","matches","h2h","pronosticos","playoffs","draft","pokedex","mi-equipo","salon","media","admin","login","temporadas","emporio"];
+  const PAGES=["home","teams","standings","matches","h2h","pronosticos","playoffs","draft","pokedex","mi-equipo","salon","media","admin","login","temporadas","emporio","trades"];
   const ti=h.startsWith("team-")?TEAMS.findIndex(t=>"team-"+slug(t)===h):-1;
   const hm=h.match(/^h2h-(\d+)-(\d+)$/);if(hm&&TEAMS[+hm[1]]&&TEAMS[+hm[2]]&&hm[1]!==hm[2])h2=[+hm[1],+hm[2]];
   const p=ti>=0?"profile":hm?"h2h":PAGES.includes(h)?h:"home";

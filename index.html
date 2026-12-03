@@ -43,7 +43,8 @@
       <a href="#playoffs" data-page="playoffs">Playoffs</a>
       <span class="nav-sep" aria-hidden="true"></span>
       <a href="#teams" data-page="teams">Teams</a>
-      <a href="#draft" data-page="draft">Draft</a>
+      <a href="#draft" data-page="draft" id="navDraft">Draft</a>
+      <a href="#trades" data-page="trades">Trades</a>
       <a href="#pokedex" data-page="pokedex">Pokedex</a>
       <a href="#emporio" data-page="emporio" id="navCards" hidden>Emporio</a>
       <a href="#salon" data-page="salon">H.O.F.</a>
@@ -354,15 +355,27 @@
     </div>
   </section>
   <div class="wrap s-body">
-    <section id="drMineSec">
+    <section id="drMineSec" hidden>
       <div class="sec-head"><div><div class="label" id="drMineTeam">&nbsp;</div><h2>Tu <em>draft</em></h2></div><button type="button" class="btn ghost sh-sm" data-sharek="draft">⤴ Compartir mi draft</button></div>
       <div class="my-sum" id="drMineSum"></div>
       <div class="my-g" id="drMine"></div>
     </section>
-    <section>
+    <section class="dr-board-sec">
       <div class="sec-head"><div><div class="label">Una fila por equipo en orden de draft · ↓ ↑ indican el sentido de cada ronda (snake)</div><h2>El <em>tablero</em></h2></div></div>
       <div class="db-w" id="drBoard"></div>
     </section>
+  </div>
+</main>
+
+
+<!-- ================= TRADES ================= -->
+<main id="page-trades" hidden>
+  <section class="t-hero">
+    <div class="wrap">
+      <div><div class="label"><span class="sl">&nbsp;</span> · Mercado</div><h1>Trades</h1></div>
+    </div>
+  </section>
+  <div class="wrap s-body">
     <section id="txSec">
       <div class="sec-head"><div><div class="label" id="txCount"></div><h2>Trades y <em>fichajes</em></h2></div><div class="seg" role="group" aria-label="Filtrar movimientos" id="txSeg"><button type="button" data-tx="all" aria-pressed="true">Todos</button><button type="button" data-tx="trade" aria-pressed="false">Trades</button><button type="button" data-tx="fa" aria-pressed="false">Free agency</button></div></div>
       <p class="mv-note">Se deducen comparando el tablero del draft con los rosters actuales: si un Pokemon paso de un equipo a otro cuenta como trade, y si llego o se fue a la bolsa de libres cuenta como free agency. El sitio actual no guarda la fecha de cada movimiento.</p>
@@ -380,7 +393,6 @@
     </section>
   </div>
 </main>
-
 <!-- ================= MI EQUIPO ================= -->
 <main id="page-mi-equipo" hidden></main>
 
