@@ -259,7 +259,7 @@ function requestFA(name) {
   const m = modal(`<div class="label">Free agency · waivers</div><h2>Fichar a ${esc(name)}${isCopy ? ' <span class="shiny-tag">✦ Shiny</span>' : ""}</h2>
     <p>Cuesta <b>${cost} pts</b>${(P.COPIES[name]?.taken || 0) > 0 ? ` (copia ${P.COPIES[name].taken + 1} de ${P.COPIES[name].max}, con sobrecosto)` : ""}. Usas ${used}/${P.RULES.max_points} pts y tienes ${mine.length}/${rosterCap(P.TEAMS[P.ME].id)} Pokemon.${slotLocked() && rosterCap(P.TEAMS[P.ME].id) < P.RULES.roster_size ? ` <a href="#emporio">El lugar ${P.RULES.roster_size} se desbloquea en el Emporio.</a>` : ""}</p>
     <div class="card-a"><h3>¿A quien sueltas?</h3><p class="hint">Opcional si tienes lugar y puntos.</p>
-    <div class="fgrid">${mine.map(r => `<label class="fld chk"><input type="checkbox" value="${esc(r[0])}"><span>${esc(r[0])} · ${r[1]} pts</span></label>`).join("") || "<p>Roster vacio</p>"}</div></div>
+    <div class="fgrid">${mine.map(r => `<label class="fld chk"><input type="checkbox" value="${esc(r[0])}"><span>${r[10] ? "✦ " : ""}${esc(r[0])} · ${r[1]} pts${r[10] ? " · repetido" : ""}</span></label>`).join("") || "<p>Roster vacio</p>"}</div>${mine.some(r => r[10]) ? `<p class="hint">Si sueltas a tu repetido (✦), tienes que esperar una semana entera para agarrar otro repetido.</p>` : ""}</div>
     <div class="acts"><button class="btn" id="faGo">Enviar solicitud</button><span id="faMsg"></span></div>`)
   m.el.querySelector("#faGo").onclick = async () => {
     const give = [...m.el.querySelectorAll("input[type=checkbox]:checked")].map(c => c.value)
@@ -351,16 +351,20 @@ async function mineExtras() {
   }
 }
 
+// los repetidos (shiny) no se pueden tradear: solo soltar
+const tdItem = r => r[10]
+  ? `<label class="fld chk" title="Los repetidos no se pueden tradear, solo soltar"><input type="checkbox" disabled><span style="opacity:.55">✦ ${esc(r[0])} · ${r[1]} · repetido, no se tradea</span></label>`
+  : `<label class="fld chk"><input type="checkbox" value="${esc(r[0])}" data-p="${r[1]}"><span>${esc(r[0])} · ${r[1]}</span></label>`
 function openTrade() {
   const opts = P.TEAMS.map((t, i) => [t, i]).filter(([, i]) => i !== P.ME)
   const m = modal(`<div class="label">Trade · diferencia maxima ${P.RULES.trade_max_diff} pts</div><h2>Proponer trade</h2>
     <label class="fld"><span>Con</span><select id="tdTeam">${opts.map(([t, i]) => `<option value="${i}">${esc(t.n)}</option>`).join("")}</select></label>
     <div class="fgrid" style="margin-top:14px;grid-template-columns:1fr 1fr">
-      <div class="card-a"><h3>Das</h3><div id="tdGive">${roster(P.ME).map(r => `<label class="fld chk"><input type="checkbox" value="${esc(r[0])}" data-p="${r[1]}"><span>${esc(r[0])} · ${r[1]}</span></label>`).join("")}</div></div>
+      <div class="card-a"><h3>Das</h3><div id="tdGive">${roster(P.ME).map(tdItem).join("")}</div></div>
       <div class="card-a"><h3>Recibes</h3><div id="tdRecv"></div></div></div>
     <div class="acts"><b id="tdBal"></b><button class="btn" id="tdGo">Enviar propuesta</button><span id="tdMsg"></span></div>`)
   const el = m.el, sel = el.querySelector("#tdTeam")
-  const fill = () => { el.querySelector("#tdRecv").innerHTML = roster(+sel.value).map(r => `<label class="fld chk"><input type="checkbox" value="${esc(r[0])}" data-p="${r[1]}"><span>${esc(r[0])} · ${r[1]}</span></label>`).join(""); bal() }
+  const fill = () => { el.querySelector("#tdRecv").innerHTML = roster(+sel.value).map(tdItem).join(""); bal() }
   const sum = id => [...el.querySelectorAll(`#${id} input:checked`)].reduce((s, c) => s + +c.dataset.p, 0)
   const bal = () => { const d = sum("tdGive") - sum("tdRecv"); el.querySelector("#tdBal").textContent = `Diferencia: ${d > 0 ? "+" : ""}${d} pts` }
   sel.onchange = fill; el.addEventListener("change", e => { if (e.target.type === "checkbox") bal() }); fill()

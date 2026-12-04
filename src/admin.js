@@ -470,7 +470,7 @@ export async function renderAdmin(P, ui) {
       ${settings.allow_duplicates ? "" : `<p class="hint" style="margin-top:10px">Los repetidos estan apagados en esta temporada: "Copias" no aplica hasta que los actives en Reglas.</p>`}</div>
       <div class="card-a"><h3>Repetidos para todo el pool</h3><p class="hint">Pone las mismas copias y el mismo sobrecosto a todos los Pokémon de la temporada de un jalón. Con "Megas sin copia", las Megas quedan con 1 copia y sin sobrecosto.</p>
         <div class="acts" style="margin-top:0"><label class="fld" style="max-width:160px"><span>Copias por Pokémon</span><input class="inp" id="plAllC" type="number" min="1" max="18" value="2"></label>
-          <label class="fld" style="max-width:160px"><span>Sobrecosto (pts)</span><input class="inp" id="plAllS" type="number" min="0" value="5"></label>
+          <label class="fld" style="max-width:160px"><span>Sobrecosto (pts)</span><input class="inp" id="plAllS" type="number" min="0" value="15"></label>
           <label class="fld chk"><input type="checkbox" id="plAllM" checked><span>Megas sin copia</span></label>
           <button class="btn" id="plAllGo">Aplicar a todos</button></div></div>
       <div class="card-a"><h3>Carga masiva</h3><p class="hint">Una linea por Pokemon: <code>Nombre,puntos,copias,sobrecosto</code> (copias y sobrecosto opcionales; agrega <code>,no</code> para quitarlo del pool). Ej. <code>Garchomp,18,2,5</code></p>
