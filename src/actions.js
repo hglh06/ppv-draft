@@ -3,6 +3,7 @@
 import { supabase, rpc } from "./supabase.js"
 import { renderAdmin } from "./admin.js"
 import { setupCards, renderEmporio, emporioNotice, draftSlots, slotLocked, rosterCap } from "./emporio.js"
+import { renderRules, setupRules } from "./reglas.js"
 
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]))
 export const toast = m => { const t = document.getElementById("toast"); if (!t) return; t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3600) }
@@ -647,11 +648,11 @@ export function installHooks(ppv) {
   P.hooks = {
     logout, requestFA, pendingCard, nextSeries, pendingSummary, savePick, saveNick, recovery: () => renderLogin("recovery"),
     pages: {
-      login: () => renderLogin(), mine: minePage, temporadas: seasonsPage, emporio: renderEmporio,
+      login: () => renderLogin(), mine: minePage, temporadas: seasonsPage, emporio: renderEmporio, reglas: () => renderRules(P),
       admin: () => renderAdmin(P, { modal, toast, esc })
     }
   }
-  setupCards(P, { modal, toast, esc })
+  setupCards(P, { modal, toast, esc }); setupRules(P)
 }
 
 export function afterApp(ppv) {
@@ -662,7 +663,7 @@ export function afterApp(ppv) {
     if (e.target.closest("[data-editprof]")) openProfileEdit() })
   safeRun(loadMyProfileReq)
   safeRun(mineExtras); safeRun(draftRoom); safeRun(renderPosts); safeRun(revealNote); safeRun(emporioNotice); safeRun(predCoinsNote)
-  if (["#login", "#admin", "#temporadas", "#emporio"].includes(location.hash)) window.PPV_ROUTE?.()
+  if (["#login", "#admin", "#temporadas", "#emporio", "#reglas"].includes(location.hash)) window.PPV_ROUTE?.()
 }
 // calendario con revelado semanal: aviso en Matches con la siguiente fecha
 function revealNote() {
