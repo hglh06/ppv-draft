@@ -427,7 +427,23 @@ async function draftFetch() {
     supabase.from("draft_picks").select("team_id,round,pick_number,points_paid,is_copy,pokemon:pokemon_id(name)").eq("season_id", P.SEASON.id).order("pick_number")
   ])
   DR.ds = dsQ.data || null; DR.picks = pkQ.data || []
+  const me = myTeam()
+  if (me && !DR.qDirty) {
+    const { data } = await supabase.from("draft_queue").select("pos,pokemon:pokemon_id(name)").eq("season_id", P.SEASON.id).eq("team_id", me.id).order("pos")
+    DR.queue = (data || []).map(r => r.pokemon?.name).filter(Boolean)
+  }
 }
+// lista de preselección: si se te acaba el tiempo, el autopick toma el primero que siga disponible
+let qSaveT = null
+function queueSave() {
+  DR.qDirty = true; clearTimeout(qSaveT)
+  qSaveT = setTimeout(async () => {
+    try { await rpc("set_draft_queue", { p_ids: (DR.queue || []).map(n => P.MON_ID[n]).filter(Boolean) }) } catch (e) { toast(e.message) }
+    DR.qDirty = false
+  }, 500)
+  draftList()
+}
+function queueToggle(n) { const q = DR.queue || (DR.queue = []); const i = q.indexOf(n); if (i >= 0) q.splice(i, 1); else { if (q.length >= 40) return toast("Máximo 40 en tu lista."); q.push(n) } queueSave() }
 function draftSyncBoard() {
   const IDX = {}; P.TEAMS.forEach((t, i) => { IDX[t.id] = i })
   const rounds = Math.max(draftSlots() || 0, ...DR.picks.map(p => p.round || 0))
@@ -458,6 +474,10 @@ function draftBoard() {
         : `<span class="pn">${k}</span><em>${now ? "…" : ""}</em>`}</div></td>` }).join("")}</tr>`).join("")}</tbody></table>`
   el.scrollLeft = sx; el.scrollTop = sy
   draftFit()
+  if (live && el.scrollWidth > el.clientWidth + 4 && DR.centered !== ds.current_pick) {
+    DR.centered = ds.current_pick
+    const th = el.querySelector("thead th.cur"); if (th) el.scrollLeft = Math.max(0, th.offsetLeft - el.clientWidth / 2 + th.offsetWidth / 2)
+  }
 }
 function draftCalc() {
   const ds = DR.ds, takenN = {}
@@ -494,11 +514,12 @@ function draftSheet(c) {
   if (c.ds?.is_finished) { sh?.remove(); page.classList.remove("has-sheet"); return }
   if (!sh) {
     sh = document.createElement("div"); sh.id = "drSheet"; sh.className = "dr-sheet"
-    sh.innerHTML = `<div class="dr-sheet-h"><button type="button" class="dr-sheet-t" id="drSheetT" aria-expanded="false"><span class="grab" aria-hidden="true"></span><b>Pokémon disponibles</b><span class="num" id="drSheetN"></span><small id="drSheetSt"></small><i aria-hidden="true">▲</i></button>
+    sh.innerHTML = `<div class="dr-sheet-h"><button type="button" class="dr-sheet-t" id="drSheetT" aria-expanded="false"><span class="grab" aria-hidden="true"></span><b><span class="dr-full">Pokémon </span>disponibles</b><span class="num" id="drSheetN"></span><small id="drSheetSt"></small><i aria-hidden="true">▲</i></button>
       <span class="dr-left" id="drLeft" hidden></span><span class="dr-sh-timer num" id="drTimer2"></span><button type="button" class="btn ghost sm" id="drPass" hidden>Pasar turno</button></div>
       <div class="dr-sheet-b"><div class="dr-filt"><input class="inp" id="drQ" placeholder="Buscar por nombre…" autocomplete="off">
         <div class="dr-types" id="drTypes">${Object.keys(DR_TYPES).map(t => `<button type="button" data-dty="${t}" title="${DR_TYPES[t][0]}" aria-label="${DR_TYPES[t][0]}" style="--c:${DR_TYPES[t][1]}"><img src="${DR_ICON(t)}" alt="" loading="lazy"></button>`).join("")}<button type="button" class="dr-tclear" data-dty="" title="Quitar tipos">✕</button></div>
         <button type="button" class="dr-dup" id="drDup" aria-pressed="false" title="Ver solo los Pokémon que ya tiene otro equipo y se pueden duplicar (shiny, cuestan más)">✦ Duplicados</button></div>
+        <div class="dr-queue" id="drQueue"></div>
         <div class="dr-tycount" id="drTyCount" aria-live="polite"></div>
         <div class="pick-list" id="drList"></div></div>`
     page.appendChild(sh); page.classList.add("has-sheet")
@@ -507,7 +528,10 @@ function draftSheet(c) {
     sh.querySelector("#drDup").onclick = e => { DR.dup = !DR.dup; e.currentTarget.setAttribute("aria-pressed", DR.dup); draftList() }
     sh.querySelector("#drTypes").onclick = e => { const b = e.target.closest("[data-dty]"); if (!b || b.disabled) return; const t = b.dataset.dty
       DR.types = !t ? [] : DR.types.includes(t) ? DR.types.filter(x => x !== t) : DR.types.length < 2 ? [...DR.types, t] : DR.types; draftList() }
-    sh.querySelector("#drList").onclick = e => { const b = e.target.closest("[data-pk]"); if (b && !b.disabled) draftPick(b.dataset.pk) }
+    sh.querySelector("#drList").onclick = e => { const s = e.target.closest("[data-q]"); if (s) { e.stopPropagation(); return queueToggle(s.dataset.q) } const b = e.target.closest("[data-pk]"); if (b && !b.disabled) draftPick(b.dataset.pk) }
+    sh.querySelector("#drQueue").onclick = e => { const b = e.target.closest("[data-qx],[data-qup]"); if (!b) return; const q = DR.queue || []
+      if (b.dataset.qx != null) q.splice(+b.dataset.qx, 1); else { const i = +b.dataset.qup; if (i > 0) [q[i - 1], q[i]] = [q[i], q[i - 1]] }
+      queueSave() }
   }
   DR.calc = c; draftList()
 }
@@ -531,10 +555,19 @@ function draftList() {
   const tyBox = sh.querySelector("#drTyCount")
   tyBox.innerHTML = `<span class="lab">${myTeam() ? "Tus tipos" : "Tipos del equipo en turno"} · ${mine.length} Pokémon</span>` + Object.keys(DR_TYPES).map(t => `<span class="tc ${cnt[t] ? "on" : ""}" style="--c:${DR_TYPES[t][1]}" title="${DR_TYPES[t][0]}: ${cnt[t] || 0}"><img src="${DR_ICON(t)}" alt="${DR_TYPES[t][0]}"><b>${cnt[t] || 0}</b></span>`).join("")
   sh.classList.toggle("turn", !!c.myTurn)
+  const qBox = sh.querySelector("#drQueue"), Q = DR.queue || []
+  qBox.hidden = !c.me
+  if (c.me) {
+    const ok = n => (c.takenN[n] || 0) < (P.COPIES[n]?.max || 1) && !DR.picks.some(p => p.team_id === c.me.id && p.pokemon?.name === n) && c.costOf(n) <= c.myLeft
+    const firstOk = Q.findIndex(ok)
+    qBox.innerHTML = `<div class="dq-h"><span class="lab">Tu lista de preselección</span><span class="hint">${Q.length ? (firstOk >= 0 ? `Si se te acaba el tiempo se elige <b>${esc(Q[firstOk])}</b>.` : "Ninguno de tu lista sigue disponible: el autopick elegirá el más caro que te alcance.") : "Toca ☆ en un Pokémon para agregarlo. Si se te acaba el tiempo, se elige el primero de tu lista que siga disponible."}</span></div>`
+      + (Q.length ? `<div class="dq-l">${Q.map((n, i) => `<span class="dq ${ok(n) ? "" : "off"} ${i === firstOk ? "next" : ""}"><b>${i + 1}</b>${P.SPRITE[n] ? `<img class="boxi" src="${P.SPRITE[n]}" alt="">` : ""}<span>${esc(n)}</span>${i ? `<button type="button" data-qup="${i}" aria-label="Subir a ${esc(n)}">↑</button>` : ""}<button type="button" data-qx="${i}" aria-label="Quitar a ${esc(n)}">×</button></span>`).join("")}</div>` : "")
+  }
   const sprite = p => P.SPRITE[p[0]] ? `<img class="boxi" src="${P.SPRITE[p[0]]}" alt="" loading="lazy">` : p[3] ? `<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/${p[3]}.png" alt="" loading="lazy">` : ""
-  sh.querySelector("#drList").innerHTML = list.map(p => { const n = p[0], copy = (c.takenN[n] || 0) > 0, off = !c.myTurn || c.blocked(n)
-    return `<button type="button" data-pk="${esc(n)}" ${off ? "disabled" : ""} class="${copy ? "is-shiny" : ""} ${!c.myTurn ? "view" : ""}" title="${copy ? "Sería una copia shiny" : ""}">${sprite(p)}<span>${esc(n)}<br><small>${c.costOf(n)} pts${copy ? " · ✦ shiny" : ""}</small>
-      <span class="dr-ty">${typesOfMon(n).map(t => DR_TYPES[t] ? `<img src="${DR_ICON(t)}" alt="${DR_TYPES[t][0]}" title="${DR_TYPES[t][0]}">` : "").join("")}</span></span></button>` }).join("") || `<p class="hint" style="padding:12px">${DR.dup ? "Todavía no hay Pokémon que se puedan duplicar con esos filtros." : "No hay Pokémon con esos filtros."}</p>`
+  const inQ = new Set(DR.queue || [])
+  sh.querySelector("#drList").innerHTML = list.map(p => { const n = p[0], copy = (c.takenN[n] || 0) > 0, off = !c.myTurn || c.blocked(n), q = inQ.has(n)
+    return `<div class="pk-it"><button type="button" data-pk="${esc(n)}" ${off ? "disabled" : ""} class="${copy ? "is-shiny" : ""} ${!c.myTurn ? "view" : ""}" title="${copy ? "Sería una copia shiny" : ""}">${sprite(p)}<span>${esc(n)}<br><small>${c.costOf(n)} pts${copy ? " · ✦ shiny" : ""}</small>
+      <span class="dr-ty">${typesOfMon(n).map(t => DR_TYPES[t] ? `<img src="${DR_ICON(t)}" alt="${DR_TYPES[t][0]}" title="${DR_TYPES[t][0]}">` : "").join("")}</span></span></button>${c.me ? `<button type="button" class="pq ${q ? "on" : ""}" data-q="${esc(n)}" aria-pressed="${q}" title="${q ? "Quitar de tu lista" : "Agregar a tu lista de preselección"}">${q ? "★" : "☆"}</button>` : ""}</div>` }).join("") || `<p class="hint" style="padding:12px">${DR.dup ? "Todavía no hay Pokémon que se puedan duplicar con esos filtros." : "No hay Pokémon con esos filtros."}</p>`
 }
 async function draftPick(n) {
   const c = DR.calc; if (!c?.myTurn || DR.busy) return
