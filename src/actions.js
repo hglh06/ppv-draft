@@ -55,8 +55,12 @@ function renderLogin(mode = "in") {
     let r
     if (mode === "in") r = await supabase.auth.signInWithPassword({ email, password: pw })
     if (mode === "up") r = await supabase.auth.signUp({ email, password: pw, options: { emailRedirectTo: location.origin } })
-    if (mode === "reset") r = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + "/#login" })
-    if (mode === "recovery") r = await supabase.auth.updateUser({ password: pw })
+    if (mode === "reset") r = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + "/" })
+    if (mode === "recovery") {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session) { msg.className = "msg-err"; msg.textContent = "El enlace ya no es válido (expiró o ya se usó). Pide uno nuevo en \"Olvidé mi contraseña\" y ábrelo desde el correo más reciente."; return }
+      r = await supabase.auth.updateUser({ password: pw })
+    }
     if (r.error) { msg.className = "msg-err"; msg.textContent = r.error.message; return }
     msg.className = "msg-ok"
     if (mode === "in") { msg.textContent = "Listo, entrando…"; location.hash = "#home"; location.reload() }
@@ -658,6 +662,7 @@ export function installHooks(ppv) {
   P = ppv
   P.hooks = {
     logout, requestFA, pendingCard, nextSeries, pendingSummary, savePick, saveNick, recovery: () => renderLogin("recovery"),
+    authError: m => { renderLogin("reset"); const el = document.getElementById("lgMsg"); if (el) { el.className = "msg-err"; el.textContent = m } },
     pages: {
       login: () => renderLogin(), mine: minePage, temporadas: seasonsPage, emporio: renderEmporio, reglas: () => renderRules(P),
       admin: () => renderAdmin(P, { modal, toast, esc })

@@ -146,6 +146,9 @@ function markMore() {
 
 async function start() {
   const isRecovery = /type=recovery/.test(location.hash)
+  // enlace de correo vencido o ya usado (p. ej. el filtro de spam lo abrio antes): Supabase regresa error_code
+  const hp = new URLSearchParams(location.hash.replace(/^#/, ""))
+  const authErr = hp.get("error_code") ? (hp.get("error_code") === "otp_expired" ? "El enlace del correo ya expiró o ya se usó. Pide uno nuevo aquí abajo y ábrelo desde el correo más reciente." : (hp.get("error_description") || "No se pudo validar el enlace del correo.").replace(/\+/g, " ")) : null
   try {
     let P
     if (window.__PPV_FIXTURE__) P = window.__PPV_FIXTURE__ // solo pruebas locales sin red
@@ -166,6 +169,7 @@ async function start() {
     applyChrome(P)
     afterApp(P)
     if (isRecovery) { history.replaceState(null, "", "/#login"); window.PPV_ROUTE?.(); P.hooks.recovery() }
+    else if (authErr) { history.replaceState(null, "", "/#login"); window.PPV_ROUTE?.(); P.hooks.authError?.(authErr) }
     document.body.classList.add("ready")
   } catch (e) {
     console.error(e)
