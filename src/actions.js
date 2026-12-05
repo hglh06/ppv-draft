@@ -442,7 +442,7 @@ function draftBoard() {
   const pickNo = (ri, ci) => ri % 2 === 0 ? ci + 1 : N - ci
   const paid = {}; DR.picks.forEach(p => { paid[p.round + "|" + p.team_id] = p.points_paid })
   const sx = el.scrollLeft, sy = el.scrollTop
-  const sprite = (n, shiny) => (shiny ? H.sprShiny : H.spr)?.(n, "db-spr") || (P.SPRITE[n] ? `<img class="db-spr boxi" src="${P.SPRITE[n]}" alt="" loading="lazy">` : "")
+  const sprite = (n, shiny) => P.SPRITE[n] ? `<img class="db-spr boxi${shiny ? " shiny" : ""}" src="${P.SPRITE[n]}" alt="" loading="lazy">` : ((shiny ? H.sprShiny : H.spr)?.(n, "db-spr") || "")
   el.innerHTML = `<table class="db dbt"><thead><tr><th class="rc" scope="col">R</th>${P.DRAFT_ORDER.map((ti, ci) => { const T = P.TEAMS[ti]
       const cur = live && ds.current_team_id === T.id
       return `<th scope="col" class="${ti === P.ME ? "mine" : ""} ${cur ? "cur" : ""}" style="--c:${P.CONF[T.c]?.v || "var(--volt)"}"><a href="#team-${slugT(T)}">${window.__crest ? window.__crest(T) : ""}<span>${esc(T.ab)}</span></a></th>` }).join("")}</tr></thead>
@@ -469,7 +469,9 @@ function draftCalc() {
   const names = curPicks.map(p => p.pokemon?.name)
   const blocked = n => names.includes(n) || ((takenN[n] || 0) > 0 && cap != null && myCopies >= cap) || costOf(n) > left
   const free = P.POOL.filter(p => (takenN[p[0]] || 0) < (P.COPIES[p[0]]?.max || 1))
-  return { ds, cur, live, myTurn, used, left, costOf, blocked, free, takenN, nPicks: names.length }
+  const me = myTeam(), myPicks = me ? DR.picks.filter(p => p.team_id === me.id) : []
+  const myUsed = myPicks.reduce((s, p) => s + (p.points_paid ?? P.POINTS[p.pokemon?.name] ?? 0), 0)
+  return { ds, cur, live, myTurn, used, left, costOf, blocked, free, takenN, nPicks: names.length, me, myLeft: P.RULES.max_points - myUsed, myN: myPicks.length }
 }
 function draftRoomBar(c) {
   const box = document.getElementById("drRoom"); if (!box) return
@@ -478,7 +480,7 @@ function draftRoomBar(c) {
   if (ds.is_finished) { box.innerHTML = `<div class="dr-room dr-bar"><div><div class="label">Draft</div><h3>Draft terminado</h3></div><button type="button" class="btn ghost sm" data-sharek="draft">⤴ Compartir mi draft</button></div>`; return }
   box.innerHTML = `<div class="dr-room dr-bar ${c.myTurn ? "my-turn" : ""}"><div class="now">${c.cur ? window.__crest(c.cur) : ""}<div><div class="label">Ronda ${ds.current_round} · Pick #${ds.current_pick}${ds.is_paused ? " · PAUSADO" : ""}</div>
       <h3>${c.myTurn && c.cur?.id === myTeam()?.id ? "¡Es tu turno!" : `Turno de ${esc(c.cur?.n || "?")}`}</h3>
-      <span class="hint">${c.used}/${P.RULES.max_points} pts usados · ${c.nPicks}/${draftSlots()} Pokémon</span></div>
+      <span class="hint">${c.used}/${P.RULES.max_points} pts usados · ${c.nPicks}/${draftSlots()} Pokémon${c.me && c.cur?.id !== c.me.id ? ` · a ti te quedan ${c.myLeft} pts` : ""}</span></div>
       <div class="timer" id="drTimer">--</div></div>
 </div>`
 }
@@ -489,7 +491,7 @@ function draftSheet(c) {
   if (!sh) {
     sh = document.createElement("div"); sh.id = "drSheet"; sh.className = "dr-sheet"
     sh.innerHTML = `<div class="dr-sheet-h"><button type="button" class="dr-sheet-t" id="drSheetT" aria-expanded="false"><span class="grab" aria-hidden="true"></span><b>Pokémon disponibles</b><span class="num" id="drSheetN"></span><small id="drSheetSt"></small><i aria-hidden="true">▲</i></button>
-      <span class="dr-sh-timer num" id="drTimer2"></span><button type="button" class="btn ghost sm" id="drPass" hidden>Pasar turno</button></div>
+      <span class="dr-left" id="drLeft" hidden></span><span class="dr-sh-timer num" id="drTimer2"></span><button type="button" class="btn ghost sm" id="drPass" hidden>Pasar turno</button></div>
       <div class="dr-sheet-b"><div class="dr-filt"><input class="inp" id="drQ" placeholder="Buscar por nombre…" autocomplete="off">
         <div class="dr-types" id="drTypes">${Object.keys(DR_TYPES).map(t => `<button type="button" data-dty="${t}" title="${DR_TYPES[t][0]}" aria-label="${DR_TYPES[t][0]}" style="--c:${DR_TYPES[t][1]}"><img src="${DR_ICON(t)}" alt="" loading="lazy"></button>`).join("")}<button type="button" class="dr-tclear" data-dty="" title="Quitar tipos">✕</button></div>
         <button type="button" class="dr-dup" id="drDup" aria-pressed="false" title="Ver solo los Pokémon que ya tiene otro equipo y se pueden duplicar (shiny, cuestan más)">✦ Duplicados</button></div>
@@ -517,13 +519,15 @@ function draftList() {
   sh.querySelector("#drSheetSt").textContent = !c.live ? "Solo vista" : `R${c.ds.current_round} · Pick #${c.ds.current_pick} · ` + (c.myTurn ? `Tu turno · te quedan ${c.left} pts` : c.ds.is_paused ? "Draft en pausa" : `Turno de ${c.cur?.n || "?"}`)
   const pass = sh.querySelector("#drPass"); if (pass) pass.hidden = !(c.myTurn && c.cur?.id === myTeam()?.id)
   sh.querySelector("#drTimer2").hidden = !c.live
+  const lf = sh.querySelector("#drLeft"); lf.hidden = !c.me
+  if (c.me) lf.innerHTML = `<small>Te quedan</small><b class="num">${c.myLeft}</b><small>pts · ${c.myN}/${draftSlots()}</small>`
   // contador de tipos del equipo propio (o del que está en turno si eres staff sin equipo)
   const tyTeam = myTeam()?.id || c.ds?.current_team_id, mine = DR.picks.filter(p => p.team_id === tyTeam).map(p => p.pokemon?.name).filter(Boolean)
   const cnt = {}; mine.forEach(n => typesOfMon(n).forEach(t => { cnt[t] = (cnt[t] || 0) + 1 }))
   const tyBox = sh.querySelector("#drTyCount")
   tyBox.innerHTML = `<span class="lab">${myTeam() ? "Tus tipos" : "Tipos del equipo en turno"} · ${mine.length} Pokémon</span>` + Object.keys(DR_TYPES).map(t => `<span class="tc ${cnt[t] ? "on" : ""}" style="--c:${DR_TYPES[t][1]}" title="${DR_TYPES[t][0]}: ${cnt[t] || 0}"><img src="${DR_ICON(t)}" alt="${DR_TYPES[t][0]}"><b>${cnt[t] || 0}</b></span>`).join("")
   sh.classList.toggle("turn", !!c.myTurn)
-  const sprite = p => p[3] ? `<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/${p[3]}.png" alt="" loading="lazy">` : P.SPRITE[p[0]] ? `<img src="${P.SPRITE[p[0]]}" alt="" loading="lazy">` : ""
+  const sprite = p => P.SPRITE[p[0]] ? `<img class="boxi" src="${P.SPRITE[p[0]]}" alt="" loading="lazy">` : p[3] ? `<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/${p[3]}.png" alt="" loading="lazy">` : ""
   sh.querySelector("#drList").innerHTML = list.map(p => { const n = p[0], copy = (c.takenN[n] || 0) > 0, off = !c.myTurn || c.blocked(n)
     return `<button type="button" data-pk="${esc(n)}" ${off ? "disabled" : ""} class="${copy ? "is-shiny" : ""} ${!c.myTurn ? "view" : ""}" title="${copy ? "Sería una copia shiny" : ""}">${sprite(p)}<span>${esc(n)}<br><small>${c.costOf(n)} pts${copy ? " · ✦ shiny" : ""}</small>
       <span class="dr-ty">${typesOfMon(n).map(t => DR_TYPES[t] ? `<img src="${DR_ICON(t)}" alt="${DR_TYPES[t][0]}" title="${DR_TYPES[t][0]}">` : "").join("")}</span></span></button>` }).join("") || `<p class="hint" style="padding:12px">${DR.dup ? "Todavía no hay Pokémon que se puedan duplicar con esos filtros." : "No hay Pokémon con esos filtros."}</p>`
@@ -597,7 +601,8 @@ async function draftRoom() {
     const secs = P.RULES.draft_pick_seconds || 30
     const left = Math.max(0, secs - Math.floor((Date.now() - new Date(ds.turn_started_at)) / 1000))
     for (const t of [el, document.getElementById("drTimer2")]) if (t) { t.textContent = ds.is_paused ? "II" : left + "s"; t.classList.toggle("low", !ds.is_paused && left <= 10) }
-    if (left === 0 && !ds.is_paused && !DR.fired) { DR.fired = true; try { await rpc("force_auto_pick", {}) } catch (e) { } draftSoon() }
+    if (DR.fired && (DR.firedPick !== ds.current_pick || Date.now() - DR.firedAt > 4000)) DR.fired = false
+    if (left === 0 && !ds.is_paused && !DR.fired) { DR.fired = true; DR.firedPick = ds.current_pick; DR.firedAt = Date.now(); try { await rpc("force_auto_pick", { p_pick: ds.current_pick }) } catch (e) { } draftSoon() }
   }, 1000)
   // tiempo real: cualquier pick o cambio de estado actualiza en su lugar
   if (!draftRoom.ch) draftRoom.ch = supabase.channel("draft-s" + P.SEASON.number)

@@ -1796,3 +1796,16 @@ table.db.dbt{width:100%;min-width:0;table-layout:fixed}
 .dr-tycount .tc b{font-family:var(--f-display);font-weight:900;font-size:.95rem;min-width:1ch;text-align:center}
 .dx-acts{display:flex;flex-wrap:wrap;gap:10px}
 .dx-acts .btn{white-space:nowrap}
+
+/* draft: puntos que te quedan, siempre visibles */
+.dr-left{display:inline-flex;align-items:baseline;gap:5px;padding:4px 10px;border:1px solid color-mix(in srgb,var(--volt) 55%,transparent);background:color-mix(in srgb,var(--volt) 10%,transparent);white-space:nowrap}
+.dr-left b{font-family:var(--f-display);font-weight:900;font-size:1.35rem;color:var(--volt);line-height:1}
+.dr-left small{font-family:var(--f-label);text-transform:uppercase;letter-spacing:.06em;font-size:.72rem;color:var(--mute)}
+@media (max-width:700px){.dr-left{padding:3px 7px}.dr-left small:first-child{display:none}}
+/* tablero: nombres de equipos fijos arriba al hacer scroll; mismo estilo de sprite */
+.db-w:has(table.dbt),#page-draft.draft-live .db-w{overflow:clip}
+.db.dbt thead th{position:sticky;top:calc(env(safe-area-inset-top,0px) + 64px);z-index:3;background:var(--ink-3)}
+#page-draft.draft-live .db.dbt thead th{top:calc(env(safe-area-inset-top,0px) + 64px)}
+.db.dbt .db-spr.boxi{image-rendering:pixelated}
+.db.dbt .db-spr.shiny{filter:drop-shadow(0 0 3px #FFD84A)}
+.pick-list img.boxi{image-rendering:pixelated;object-fit:contain}
