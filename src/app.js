@@ -586,6 +586,48 @@ function renderDex(){
 document.querySelectorAll("#dxSeg button").forEach(b=>b.addEventListener("click",()=>{dxS=b.dataset.s;document.querySelectorAll("#dxSeg button").forEach(x=>x.setAttribute("aria-pressed",x===b));renderDex();}));
 dxQ.addEventListener("input",renderDex);dxType.addEventListener("click",e=>{const b=e.target.closest("[data-ty]");if(!b||b.disabled)return;const t=b.dataset.ty;if(!t)dxT=[];else if(dxT.includes(t))dxT=dxT.filter(x=>x!==t);else if(dxT.length<2)dxT=[...dxT,t];paintTypes();renderDex();});
 safe(()=>renderDex(),"renderDex");
+function dxFiltered(){const q=dxQ.value.trim().toLowerCase();
+  return POOL.filter(p=>{const owns=ownersOf(p[0]),own=owns.includes(ME)?ME:owns.length?owns[0]:null;
+    if(q&&!p[0].toLowerCase().includes(q))return false;if(dxT.length&&!dxT.every(t=>p[2].split("/").includes(t)))return false;
+    if(dxS==="free"&&!dxFree(p[0]))return false;if(dxS==="owned"&&own==null)return false;if(dxS==="mine"&&own!==ME)return false;return true;});}
+async function drawDexImage(list,onProg){
+  const P=sharePal(),pad=64,W=3000,colL=170,cw=112,ch=126,cols=Math.floor((W-2*pad-colL)/cw);
+  const tiers=[...new Set(list.map(p=>p[1]))].sort((a,b)=>b-a);
+  const rowsOf=t=>Math.ceil(list.filter(p=>p[1]===t).length/cols);
+  const headH=250,footH=110,tierGap=26,H=headH+tiers.reduce((s,t)=>s+rowsOf(t)*ch+tierGap+20,0)+footH;
+  if(document.fonts)await document.fonts.ready;
+  let done=0;const imgs={};
+  await Promise.all(list.map(async p=>{const n=p[0];imgs[n]=(await sprImg(n))||(PPV.SPRITE[n]?await loadImg(PPV.SPRITE[n],true):null);done++;if(onProg&&done%25===0)onProg(done,list.length);}));
+  const cv=document.createElement("canvas");cv.width=W;cv.height=H;const x=cv.getContext("2d");
+  x.fillStyle=P.INK;x.fillRect(0,0,W,H);
+  const lg=await shareLogo();if(lg)x.drawImage(lg,pad,pad-6,96,96*lg.height/lg.width);
+  txt(x,`${SEASON_LABEL} · POOL DEL DRAFT`.toUpperCase(),`700 30px ${FL}`,P.MU,"left",pad+120,pad+30);
+  txt(x,"POKÉDEX",`900 120px ${FD}`,P.CH,"left",pad+116,pad+138);
+  const lab=dxS==="free"?"Solo libres":dxS==="owned"?"Solo con dueño":dxS==="mine"?"Mi equipo":"Todos";
+  const filt=[lab,dxT.length?dxT.map(t=>TYPE[t][0]).join(" + "):"",dxQ.value.trim()?`"${dxQ.value.trim()}"`:""].filter(Boolean).join(" · ");
+  txt(x,`${list.length} Pokémon · ${filt} · máximo ${PPV.RULES.max_points} pts por equipo`,`600 34px ${FL}`,P.VO,"right",W-pad,pad+132);
+  x.fillStyle=P.LINE;x.fillRect(pad,headH-30,W-2*pad,3);
+  let y=headH;
+  for(const t of tiers){const g=list.filter(p=>p[1]===t),rows=Math.ceil(g.length/cols);
+    x.fillStyle=P.INK2;x.fillRect(pad,y-8,W-2*pad,rows*ch+16);
+    x.fillStyle=P.VO;x.fillRect(pad,y-8,8,rows*ch+16);
+    txt(x,String(t),`900 84px ${FD}`,P.VO,"center",pad+colL/2+4,y+76);
+    txt(x,"PUNTOS",`700 20px ${FL}`,P.CH,"center",pad+colL/2+4,y+103);
+    txt(x,`${g.length} Pokémon`,`600 18px ${FL}`,P.MU,"center",pad+colL/2+4,y+126);
+    g.forEach((p,i)=>{const n=p[0],cx=pad+colL+(i%cols)*cw+cw/2,cy=y+Math.floor(i/cols)*ch,owns=ownersOf(n),full=!dxFree(n);
+      if(full)x.globalAlpha=.38;
+      fit(x,imgs[n],cx,cy+42,80,true);
+      x.font=`600 18px ${FL}`;txt(x,ell(x,n,cw-8),`600 18px ${FL}`,P.CH,"center",cx,cy+100);
+      if(owns.length){const s=owns.map(o=>"#"+TEAMS[o].ab).join(" ");x.font=`700 15px ${FL}`;txt(x,ell(x,s,cw-8),`700 15px ${FL}`,P.VO,"center",cx,cy+119);}
+      else{const ts=p[2].split("/");ts.forEach((tt,k)=>{x.fillStyle=(TYPE[tt]||["",P.MU])[1];x.fillRect(cx-(ts.length*30+(ts.length-1)*4)/2+k*34,cy+110,30,6);});}
+      x.globalAlpha=1;});
+    y+=rows*ch+tierGap+20;}
+  txt(x,`ppvdraftleague.com/#pokedex · ${new Date().toLocaleDateString("es-MX",{day:"numeric",month:"long",year:"numeric"})}`,`600 30px ${FB}`,P.MU,"left",pad,H-48);
+  txt(x,"Semitransparente: ya no quedan copias libres",`600 26px ${FB}`,P.MU,"right",W-pad,H-48);
+  return cv;}
+document.getElementById("dxImg").addEventListener("click",()=>{const list=dxFiltered();if(!list.length)return toastMsg("No hay Pokémon con esos filtros.");
+  openShareWith({kind:"Pokédex",kindLabel:"Imagen completa · Pokédex",oneSize:true,title:`Pokédex · ${list.length} Pokémon`,fileName:`ppv-pokedex-${new Date().toISOString().slice(0,10)}.png`,accent:"var(--volt)",text:"La Pokédex de la PPV Draft League",
+    draw:()=>drawDexImage(list,(d,n)=>{const b=document.querySelector("#shPrev .label");if(b)b.textContent=`Cargando sprites ${d} de ${n}…`;})});});
 
 /* ---------- Draft: tablero snake (ppvdraftleague.com/draft). Cada ronda va en el orden de columnas de DRAFT_ORDER. ---------- */
 const DRAFT_ORDER=PPV.DRAFT_ORDER;
@@ -874,6 +916,7 @@ function openShareWith(opts){
     <p class="sc-note" id="shMsg">En el telefono, “Compartir” abre las apps instaladas (Instagram, WhatsApp…). En computadora, descarga la imagen y subela desde la app.</p>
   </div>`;
   drawer.hidden=false;
+  if(opts.oneSize){const f=document.getElementById("shFmt");if(f)f.hidden=true;const k=drawer.querySelector(".sh-panel .label");if(k)k.textContent=opts.kindLabel||opts.kind;}
   document.querySelectorAll("#shFmt button").forEach(b=>b.addEventListener("click",()=>{shareState.fmt=b.dataset.f;document.querySelectorAll("#shFmt button").forEach(z=>z.setAttribute("aria-pressed",z===b));renderSharePreview();}));
   document.getElementById("shGo").addEventListener("click",doShare);
   document.getElementById("shDl").addEventListener("click",()=>doDownload());
@@ -888,7 +931,7 @@ async function renderSharePreview(){
   box.innerHTML="";cv.className="sh-cv";box.appendChild(cv);
   if(!shareState.blob)document.getElementById("shMsg").textContent=location.protocol==="file:"?"Abriste el archivo desde tu computadora: así el navegador no deja exportar la imagen. Ábrelo desde el sitio publicado (GitHub Pages) para compartir o descargar.":"No se pudo preparar el archivo en este navegador. Puedes tomar una captura de la vista previa.";
 }
-const shareName=()=>`ppv-${shareState.opts.file}-${shareState.fmt==="story"?"historia":"post"}.png`;
+const shareName=()=>shareState.opts.fileName||`ppv-${shareState.opts.file}-${shareState.fmt==="story"?"historia":"post"}.png`;
 async function doShare(){
   const b=shareState.blob,msg=document.getElementById("shMsg");if(!b)return;
   const file=new File([b],shareName(),{type:"image/png"});

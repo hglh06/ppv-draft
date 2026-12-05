@@ -493,6 +493,7 @@ function draftSheet(c) {
       <div class="dr-sheet-b"><div class="dr-filt"><input class="inp" id="drQ" placeholder="Buscar por nombre…" autocomplete="off">
         <div class="dr-types" id="drTypes">${Object.keys(DR_TYPES).map(t => `<button type="button" data-dty="${t}" title="${DR_TYPES[t][0]}" aria-label="${DR_TYPES[t][0]}" style="--c:${DR_TYPES[t][1]}"><img src="${DR_ICON(t)}" alt="" loading="lazy"></button>`).join("")}<button type="button" class="dr-tclear" data-dty="" title="Quitar tipos">✕</button></div>
         <button type="button" class="dr-dup" id="drDup" aria-pressed="false" title="Ver solo los Pokémon que ya tiene otro equipo y se pueden duplicar (shiny, cuestan más)">✦ Duplicados</button></div>
+        <div class="dr-tycount" id="drTyCount" aria-live="polite"></div>
         <div class="pick-list" id="drList"></div></div>`
     page.appendChild(sh); page.classList.add("has-sheet")
     sh.querySelector("#drSheetT").onclick = () => { DR.open = !DR.open; sh.classList.toggle("open", DR.open); sh.querySelector("#drSheetT").setAttribute("aria-expanded", DR.open) }
@@ -516,6 +517,11 @@ function draftList() {
   sh.querySelector("#drSheetSt").textContent = !c.live ? "Solo vista" : `R${c.ds.current_round} · Pick #${c.ds.current_pick} · ` + (c.myTurn ? `Tu turno · te quedan ${c.left} pts` : c.ds.is_paused ? "Draft en pausa" : `Turno de ${c.cur?.n || "?"}`)
   const pass = sh.querySelector("#drPass"); if (pass) pass.hidden = !(c.myTurn && c.cur?.id === myTeam()?.id)
   sh.querySelector("#drTimer2").hidden = !c.live
+  // contador de tipos del equipo propio (o del que está en turno si eres staff sin equipo)
+  const tyTeam = myTeam()?.id || c.ds?.current_team_id, mine = DR.picks.filter(p => p.team_id === tyTeam).map(p => p.pokemon?.name).filter(Boolean)
+  const cnt = {}; mine.forEach(n => typesOfMon(n).forEach(t => { cnt[t] = (cnt[t] || 0) + 1 }))
+  const tyBox = sh.querySelector("#drTyCount")
+  tyBox.innerHTML = `<span class="lab">${myTeam() ? "Tus tipos" : "Tipos del equipo en turno"} · ${mine.length} Pokémon</span>` + Object.keys(DR_TYPES).map(t => `<span class="tc ${cnt[t] ? "on" : ""}" style="--c:${DR_TYPES[t][1]}" title="${DR_TYPES[t][0]}: ${cnt[t] || 0}"><img src="${DR_ICON(t)}" alt="${DR_TYPES[t][0]}"><b>${cnt[t] || 0}</b></span>`).join("")
   sh.classList.toggle("turn", !!c.myTurn)
   const sprite = p => p[3] ? `<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/${p[3]}.png" alt="" loading="lazy">` : P.SPRITE[p[0]] ? `<img src="${P.SPRITE[p[0]]}" alt="" loading="lazy">` : ""
   sh.querySelector("#drList").innerHTML = list.map(p => { const n = p[0], copy = (c.takenN[n] || 0) > 0, off = !c.myTurn || c.blocked(n)
