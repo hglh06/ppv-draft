@@ -1854,3 +1854,29 @@ table.db.dbt{width:100%;min-width:0;table-layout:fixed}
   .db.dbt thead th a>span{font-size:.62rem}
   .db.dbt td small{font-size:.6rem}
 }
+
+/* trades: orden de waivers */
+.wv-l{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px}
+.wv-l li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:10px;background:var(--ink-2);border:1px solid var(--line);padding:8px 12px}
+.wv-l li.mine{border-color:var(--volt)}
+.wv-l li.empty{display:block;color:var(--mute)}
+.wv-n{font-family:var(--f-display);font-weight:900;font-size:1.4rem;color:var(--volt);text-align:right}
+.wv-l a{display:flex;flex-direction:column;min-width:0;color:var(--chalk);text-decoration:none;line-height:1.15}
+.wv-l a span{color:var(--mute);font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wv-fa{font-size:.85rem;color:var(--mute)}
+/* free agency por columnas de puntos */
+.fa-cols{display:flex;gap:10px;overflow-x:auto;padding-bottom:10px;align-items:flex-start;scroll-snap-type:x proximity}
+.fa-col{flex:0 0 190px;background:var(--ink-2);border:1px solid var(--line);scroll-snap-align:start}
+.fa-col-h{display:flex;align-items:baseline;gap:8px;padding:8px 12px;border-bottom:2px solid var(--volt);position:sticky;top:0;background:var(--ink-2)}
+.fa-col-h b{font-family:var(--f-display);font-weight:900;font-size:1.8rem;color:var(--volt);line-height:1}
+.fa-col-h small{font-family:var(--f-label);text-transform:uppercase;letter-spacing:.06em;color:var(--mute);font-size:.75rem}
+.fa-it{display:flex;align-items:center;gap:6px;width:100%;padding:4px 10px;background:none;border:0;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent);color:var(--chalk);text-align:left;cursor:pointer;font:inherit;font-size:.9rem}
+.fa-it:hover{background:#1e1e23;color:var(--volt)}
+.fa-it img{width:34px;height:28px;object-fit:contain;image-rendering:pixelated;flex:none}
+.fa-it span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fa-it .shiny-star{font-style:normal;color:#FFD84A}
+/* pokedex: agarrados oscurecidos; si queda la copia shiny, solo el icono brilla */
+.dx.taken::after{content:"";position:absolute;inset:0;background:rgba(8,8,10,.42);-webkit-backdrop-filter:grayscale(.9);backdrop-filter:grayscale(.9);pointer-events:none;z-index:1;transition:opacity .2s}
+.dx.taken:hover::after{opacity:.45}
+.dx.taken .own a{position:relative;z-index:2}
+.dx .dx-shiny{position:absolute;top:8px;right:10px;font-style:normal;font-size:1.25rem;color:#FFD84A;text-shadow:0 0 8px rgba(255,216,74,.7);z-index:3}

@@ -433,6 +433,26 @@ async function draftFetch() {
     DR.queue = (data || []).map(r => r.pokemon?.name).filter(Boolean)
   }
 }
+// ---------- Trades: orden de waivers y free agency por columnas de puntos ----------
+function renderWaivers() {
+  const box = document.getElementById("wvList"); if (!box) return
+  const R = P.RULES, IDX = {}; P.TEAMS.forEach((t, i) => { IDX[t.id] = i })
+  const rows = (P.WAIVERS || []).filter(w => IDX[w.team_id] != null).sort((a, b) => a.position - b.position)
+  const grace = R.fa_grace_until && new Date() <= new Date(R.fa_grace_until)
+  document.getElementById("wvCount").textContent = `${rows.length} equipos`
+  document.getElementById("wvNote").innerHTML = `El primero de la lista tiene prioridad cuando dos equipos piden al mismo Pokémon. Quien ficha baja al final.`
+    + (grace ? ` <b>Periodo de gracia:</b> hasta el ${new Date(R.fa_grace_until).toLocaleString("es-MX", { timeZone: "America/Mexico_City", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })} los cambios con FA no cuentan.` : "")
+  box.innerHTML = rows.length ? rows.map((w, i) => { const t = P.TEAMS[IDX[w.team_id]], mine = IDX[w.team_id] === P.ME
+    return `<li class="${mine ? "mine" : ""}"><span class="wv-n num">${i + 1}</span><a href="#team-${t.n.toLowerCase().replace(/\s+/g, "-")}"><b>#${esc(t.ab)}</b><span>${esc(t.n)}</span></a><span class="wv-fa num" title="Movimientos de FA usados">${w.fa_used || 0}/${R.max_fa ?? 10}</span></li>` }).join("")
+    : `<li class="empty">El orden de waivers se arma al terminar el draft.</li>`
+}
+function renderFA(free) {
+  const box = document.getElementById("drFa"); if (!box) return
+  const tiers = [...new Set(free.map(f => f.pts))].sort((a, b) => b - a)
+  box.innerHTML = tiers.length ? tiers.map(t => { const g = free.filter(f => f.pts === t)
+    return `<div class="fa-col"><div class="fa-col-h"><b class="num">${t}</b><small>pts · ${g.length}</small></div>${g.map(f => `<button type="button" class="fa-it${f.copy ? " shiny" : ""}" data-fa="${esc(f.n)}" title="Solicitar a ${esc(f.n)}${f.copy ? " (copia shiny)" : ""}">${P.SPRITE[f.n] ? `<img class="boxi" src="${P.SPRITE[f.n]}" alt="" loading="lazy">` : ""}<span>${esc(f.n)}</span>${f.copy ? '<i class="shiny-star" title="Copia shiny">✦</i>' : ""}</button>`).join("")}</div>` }).join("")
+    : `<p class="hint">No hay Pokémon libres que te alcancen.</p>`
+}
 // lista de preselección: si se te acaba el tiempo, el autopick toma el primero que siga disponible
 let qSaveT = null
 function queueSave() {
@@ -694,10 +714,10 @@ function renderPosts() {
 export function installHooks(ppv) {
   P = ppv
   P.hooks = {
-    logout, requestFA, pendingCard, nextSeries, pendingSummary, savePick, saveNick, recovery: () => renderLogin("recovery"),
+    logout, requestFA, pendingCard, nextSeries, pendingSummary, savePick, saveNick, recovery: () => renderLogin("recovery"), renderFA,
     authError: m => { renderLogin("reset"); const el = document.getElementById("lgMsg"); if (el) { el.className = "msg-err"; el.textContent = m } },
     pages: {
-      login: () => renderLogin(), mine: minePage, temporadas: seasonsPage, emporio: renderEmporio, reglas: () => renderRules(P),
+      login: () => renderLogin(), mine: minePage, trades: () => renderWaivers(), temporadas: seasonsPage, emporio: renderEmporio, reglas: () => renderRules(P),
       admin: () => renderAdmin(P, { modal, toast, esc })
     }
   }

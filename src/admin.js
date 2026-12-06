@@ -330,6 +330,7 @@ export async function renderAdmin(P, ui) {
       <p class="hint">El calendario se genera completo desde el inicio, pero los jugadores solo ven el enfrentamiento de cada jornada a partir de su fecha de revelado (una semana despues de la anterior). Tu siempre ves todo.</p>
       <div class="fgrid">
         <label class="fld chk"><input name="reveal_weekly" type="checkbox" ${settings.reveal_weekly ? "checked" : ""}><span>Revelar un enfrentamiento por semana</span></label>
+        <label class="fld"><span>FA sin contar hasta (periodo de gracia, hora CDMX)</span><input name="fa_grace_until" type="datetime-local" value="${settings.fa_grace_until ? new Date(settings.fa_grace_until).toLocaleString("sv-SE", { timeZone: "America/Mexico_City" }).slice(0, 16).replace(" ", "T") : ""}"></label>
         <label class="fld"><span>Se revela la jornada 1 (hora CDMX; las demas cada 7 dias)</span><input name="schedule_start" type="datetime-local" value="${settings.schedule_start ? new Date(settings.schedule_start).toLocaleString("sv-SE", { timeZone: "America/Mexico_City" }).slice(0, 16).replace(" ", "T") : ""}"></label>
       </div></div>
       <div class="acts"><button class="btn" id="rSave">Guardar reglas</button></div></div>`
@@ -358,6 +359,8 @@ export async function renderAdmin(P, ui) {
       row.reveal_weekly = body.querySelector('[name="reveal_weekly"]').checked
       const ss = body.querySelector('[name="schedule_start"]').value
       row.schedule_start = ss ? new Date(ss + ":00-06:00").toISOString() : null
+      const fg = body.querySelector('[name="fa_grace_until"]').value
+      row.fa_grace_until = fg ? new Date(fg + ":59-06:00").toISOString() : null
       ;["roster_size", "max_points", "points_win", "points_loss", "best_of", "playoff_teams", "max_fa", "trade_max_diff", "draft_pick_seconds"].forEach(k => { if (row[k] == null) delete row[k] })
       const { error } = settings.id ? await supabase.from("league_settings").update(row).eq("id", settings.id) : await supabase.from("league_settings").insert(row)
       if (error) return fail(error)
