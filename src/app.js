@@ -849,7 +849,7 @@ async function makeShareImage(ti,fmt){
   const C=cssVar(t.c==="rojo"?"--rojo":"--verde")||"#FF4B2B",INK=cssVar("--ink")||"#0B0B0C",INK2=cssVar("--ink-2")||"#151517",LINE=cssVar("--line")||"#2F2F35",CH=cssVar("--chalk")||"#F2F2F0",MU=cssVar("--mute")||"#9C9CA4",VO=cssVar("--volt")||"#FFB62E";
   const mvp=roster.length?roster.reduce((a,b)=>b[6]>a[6]?b:a):null;
   const [logo,lg,spr]=await Promise.all([loadImg(document.querySelector(`.lg-${slug(t)} img`)?.src||(typeof LOGOS!=="undefined"?LOGOS[slug(t)]:`logos/${(typeof LOGO_FILE!=="undefined"&&LOGO_FILE[slug(t)])||slug(t)+".webp"}`)),shareLogo(),
-    loadImg((typeof SPR_DATA!=="undefined"&&SPR_DATA[SPR_IDS[mvp[0]]])||SPR_BASE+SPR_IDS[mvp[0]]+".png",true)]);
+    sprImg(mvp[0])]);
   // fondo
   x.fillStyle=INK;x.fillRect(0,0,W,H);
   const bandH=story?1150:760;
@@ -954,8 +954,8 @@ const sharePal=()=>({INK:cssVar("--ink")||"#0B0B0C",INK2:cssVar("--ink-2")||"#15
 const confHex=c=>c==="rojo"?(cssVar("--rojo")||"#FF4B2B"):(cssVar("--verde")||"#7ED13A");
 const logoSrcOf=t=>t.ph?null:(typeof LOGOS!=="undefined"?LOGOS[slug(t)]:`logos/${(typeof LOGO_FILE!=="undefined"&&LOGO_FILE[slug(t)])||slug(t)+".webp"}`);
 const teamImg=t=>loadImg(logoSrcOf(t));
-const boxImg=n=>BOX[n]?loadImg(BOX_DATA[BOX[n]]||BOX_BASE+BOX[n]+".png",true):Promise.resolve(null);
-const sprImg=n=>SPR_IDS[n]?loadImg((typeof SPR_DATA!=="undefined"&&SPR_DATA[SPR_IDS[n]])||SPR_BASE+SPR_IDS[n]+".png",true):Promise.resolve(null);
+const boxImg=n=>BOX[n]&&!/^Mega /.test(n)?loadImg(BOX_DATA[BOX[n]]||BOX_BASE+BOX[n]+".png",true):(PPV.SPRITE[n]?loadImg(PPV.SPRITE[n],true):Promise.resolve(null));
+const sprImg=n=>SPR_IDS[n]&&!/^Mega /.test(n)?loadImg((typeof SPR_DATA!=="undefined"&&SPR_DATA[SPR_IDS[n]])||SPR_BASE+SPR_IDS[n]+".png",true).then(i=>i||(PPV.SPRITE[n]?loadImg(PPV.SPRITE[n],true):null)):(PPV.SPRITE[n]?loadImg(PPV.SPRITE[n],true):Promise.resolve(null));
 function txt(x,s,font,color,align,px,py){x.font=font;x.fillStyle=color;x.textAlign=align;x.textBaseline="alphabetic";x.fillText(s,px,py);}
 function fit(x,img,cx,cy,size,pixel){if(!img){x.save();x.fillStyle="#2a2a30";x.beginPath();x.arc(cx,cy,size*.42,0,7);x.fill();x.fillStyle="#9C9CA4";x.font=`900 ${Math.round(size*.4)}px ${FD}`;x.textAlign="center";x.textBaseline="middle";x.fillText("?",cx,cy+2);x.restore();return;}
   const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height,r=Math.min(size/w,size/h);if(pixel)x.imageSmoothingEnabled=false;x.drawImage(img,cx-w*r/2,cy-h*r/2,w*r,h*r);x.imageSmoothingEnabled=true;}
@@ -1105,14 +1105,14 @@ async function drawMyDraft(fmt){
   const [lo,...sp]=await Promise.all([teamImg(t),...picks.map(p=>p.n?sprImg(p.n):Promise.resolve(null))]);
   const spent=picks.reduce((s,p)=>s+(p.n?PTS[p.n]||0:0),0);
   const th=teamHeaderCentered(x,lo,t.n.toUpperCase(),`#${t.ab} · TRAINER ${PROFILES[ME][0].toUpperCase()} · ${spent} PTS`,C,y,story,W,P);y+=th+(story?36:22);
-  const cw=(W-160-20)/2,ch=story?250:180;
-  picks.forEach((p,k)=>{const cx=80+(k%2)*(cw+20),cy=y+Math.floor(k/2)*(ch+14);const gone=p.n&&!roster.includes(p.n);
+  const CW=(W-160-20)/2,CH0=story?250:180,GY=14,ROWS=Math.max(1,Math.ceil(picks.length/2)),CHS=Math.min(CH0,Math.floor((f.y1-y-GY*(ROWS-1))/ROWS)),K=CHS/CH0;
+  picks.forEach((p,k)=>{x.save();x.translate(80+(k%2)*(CW+20),y+Math.floor(k/2)*(CHS+GY));x.scale(K,K);const cx=0,cy=0,cw=CW/K,ch=CH0;const gone=p.n&&!roster.includes(p.n);
     x.fillStyle=P.INK2;x.fillRect(cx,cy,cw,ch);x.fillStyle=gone?P.LINE:C;x.fillRect(cx,cy,cw,5);
     txt(x,`RONDA ${p.r} · PICK ${p.r}.${p.k}`,`700 ${story?24:20}px ${FL}`,P.MU,"left",cx+18,cy+(story?40:32));
-    if(!p.n){txt(x,"SIN PICK",`800 ${story?40:32}px ${FD}`,P.MU,"left",cx+18,cy+ch*.6);return;}
+    if(!p.n){txt(x,"SIN PICK",`800 ${story?40:32}px ${FD}`,P.MU,"left",cx+18,cy+ch*.6);x.restore();return;}
     const s=story?170:120;x.save();if(gone)x.globalAlpha=.5;fit(x,sp[k],cx+cw-s/2-6,cy+ch*.56,s,true);x.restore();
     x.font=`900 ${story?44:34}px ${FD}`;txt(x,ell(x,p.n.toUpperCase(),cw-s-30),`900 ${story?44:34}px ${FD}`,gone?P.MU:P.CH,"left",cx+18,cy+ch*.58);
-    txt(x,`${PTS[p.n]} pts${gone?" · ya no esta":""}`,`700 ${story?28:22}px ${FL}`,gone?P.MU:P.VO,"left",cx+18,cy+ch*.8);});
+    txt(x,`${PTS[p.n]} pts${gone?" · ya no esta":""}`,`700 ${story?28:22}px ${FL}`,gone?P.MU:P.VO,"left",cx+18,cy+ch*.8);x.restore();});
   return f.cv;
 }
 
@@ -1125,8 +1125,8 @@ async function drawRoster(ti,fmt){
   const th=teamHeaderCentered(x,lo,t.n.toUpperCase(),`#${t.ab} · ${CONF[t.c].name.toUpperCase()} #${t.rank} · ${draftPts} PTS · ${kills} KOs`,C,y,story,W,P);
   y+=th+(story?36:22);
   const mvp=roster.length?roster.reduce((a,b)=>b[6]>a[6]?b:a):null;
-  const cw=(W-160-20)/2,ch=story?250:180;
-  roster.slice(0,8).forEach((r,k)=>{const [n,cost,types,,,g,kk,d]=r,cx=80+(k%2)*(cw+20),cy=y+Math.floor(k/2)*(ch+14),ts=types.split("/");
+  const CW=(W-160-20)/2,CH0=story?250:180,GY=14,ROWS=Math.max(1,Math.ceil(roster.length/2)),CHS=Math.min(CH0,Math.floor((f.y1-y-GY*(ROWS-1))/ROWS)),K=CHS/CH0;
+  roster.forEach((r,k)=>{x.save();x.translate(80+(k%2)*(CW+20),y+Math.floor(k/2)*(CHS+GY));x.scale(K,K);const cx=0,cy=0,cw=CW/K,ch=CH0;const [n,cost,types,,,g,kk,d]=r,ts=types.split("/");
     x.fillStyle=P.INK2;x.fillRect(cx,cy,cw,ch);
     const bhh=ch*.42,tc1=TYPE[ts[0]][1],tc2=TYPE[ts[1]||ts[0]][1];x.fillStyle=tc1+"70";x.beginPath();x.moveTo(cx,cy);x.lineTo(cx+cw*.58,cy);x.lineTo(cx+cw*.48,cy+bhh);x.lineTo(cx,cy+bhh);x.closePath();x.fill();x.fillStyle=tc2+"70";x.beginPath();x.moveTo(cx+cw*.58,cy);x.lineTo(cx+cw,cy);x.lineTo(cx+cw,cy+bhh);x.lineTo(cx+cw*.48,cy+bhh);x.closePath();x.fill();
     if(r===mvp){x.strokeStyle=P.VO;x.lineWidth=4;x.strokeRect(cx+2,cy+2,cw-4,ch-4);chip(x,cx+cw-(story?140:118),cy+10,story?34:28,"MVP",P.VO,"#16161a",null);}
@@ -1134,7 +1134,7 @@ async function drawRoster(ti,fmt){
     x.font=`900 ${story?40:30}px ${FD}`;txt(x,ell(x,(getNick(ti,n)||n).toUpperCase(),cw-s-24),`900 ${story?40:30}px ${FD}`,P.CH,"left",cx+18,cy+(story?56:44));
     let tx=cx+18;const chh=story?32:26;ts.forEach(ty=>{tx+=chip(x,tx,cy+ch*.42-chh/2,chh,TYPE[ty][0].toUpperCase(),TYPE[ty][1],"#16161a",null)+8;});
     txt(x,`${cost} PTS`,`900 ${story?44:34}px ${FD}`,P.VO,"left",cx+18,cy+ch*(story?.74:.76));
-    txt(x,`${getNick(ti,n)?n+" · ":""}${kk} KOs · ${d} caidas · ${g} partidas`,`600 ${story?24:19}px ${FB}`,P.MU,"left",cx+18,cy+ch*.9);});
+    txt(x,`${getNick(ti,n)?n+" · ":""}${kk} KOs · ${d} caidas · ${g} partidas`,`600 ${story?24:19}px ${FB}`,P.MU,"left",cx+18,cy+ch*.9);x.restore();});
   return f.cv;
 }
 /* 8. juegos de la semana */
