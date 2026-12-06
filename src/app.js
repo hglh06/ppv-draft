@@ -808,13 +808,17 @@ function renderHof(){
 safe(()=>renderHof(),"renderHof");
 
 /* ---------- Movimientos desde el draft (tablero vs rosters actuales) ---------- */
-function renderMoves(){
+function txMoves(){const I={},to={},from={};TEAMS.forEach((t,i)=>{I[t.id]=i;});
+  (PPV.TX||[]).filter(x=>x.status==="approved"&&x.type==="trade"&&I[x.team_a]!=null&&I[x.team_b]!=null).forEach(x=>{const a=I[x.team_a],b=I[x.team_b];
+    (x.give||[]).forEach(n=>{to[a+"|"+n]=b;from[b+"|"+n]=a;});(x.receive||[]).forEach(n=>{to[b+"|"+n]=a;from[a+"|"+n]=b;});});
+  return {to,from};}
+function renderMoves(){const MV=txMoves();
   const drafted={};DRAFT_ORDER.forEach((ti,ci)=>{drafted[ti]=DRAFT_ROUNDS.map(r=>r[ci]).filter(Boolean);});
   const draftedBy={};Object.entries(drafted).forEach(([ti,l])=>l.forEach(n=>{draftedBy[n]=+ti;}));
   const cards=DRAFT_ORDER.map(ti=>{
     const roster=ROSTER(ti).map(r=>r[0]),d=drafted[ti];
-    const out=d.filter(n=>!roster.includes(n)).map(n=>({n,to:OWNER[n]}));
-    const inn=roster.filter(n=>!d.includes(n)).map(n=>({n,from:draftedBy[n]}));
+    const out=d.filter(n=>!roster.includes(n)).map(n=>({n,to:MV.to[ti+"|"+n]}));
+    const inn=roster.filter(n=>!d.includes(n)).map(n=>({n,from:MV.from[ti+"|"+n]}));
     return {ti,out,inn};
   }).filter(c=>c.out.length||c.inn.length).sort((a,b)=>(b.out.length+b.inn.length)-(a.out.length+a.inn.length));
   const tn=i=>`<a class="nm" href="#team-${slug(TEAMS[i])}">${esc(TEAMS[i].n)}</a>`;
@@ -1480,28 +1484,25 @@ function coverageHTML(roster){const cv=coverage(roster),good=cv.filter(c=>c.hit.
 /* ---------- trades y fichajes (deducidos del tablero del draft contra los rosters actuales) ---------- */
 let _tx=null;
 function TX(){if(_tx)return _tx;
-  const drafted={};DRAFT_ORDER.forEach((ti,ci)=>{drafted[ti]=DRAFT_ROUNDS.map(r=>r[ci]).filter(Boolean);});
-  const draftedBy={};Object.entries(drafted).forEach(([ti,l])=>l.forEach(n=>{draftedBy[n]=+ti;}));
-  const pairs={},fa={},F=ti=>fa[ti]=fa[ti]||{inn:[],out:[]};
-  TEAMS.forEach((t,ti)=>{const ro=ROSTER(ti).map(r=>r[0]),d=drafted[ti]||[];
-    d.filter(n=>!ro.includes(n)).forEach(n=>{const to=OWNER[n];if(to==null)F(ti).out.push(n);else{const k=[ti,to].sort((a,b)=>a-b).join("-");(pairs[k]=pairs[k]||[]).push({n,from:ti});}});
-    ro.filter(n=>!d.includes(n)&&draftedBy[n]==null).forEach(n=>F(ti).inn.push(n));});
-  const trades=Object.entries(pairs).map(([k,l])=>{const [a,b]=k.split("-").map(Number);return {a,b,ab:l.filter(x=>x.from===a).map(x=>x.n),ba:l.filter(x=>x.from===b).map(x=>x.n)};}).sort((x,y)=>(y.ab.length+y.ba.length)-(x.ab.length+x.ba.length)||TEAMS[x.a].n.localeCompare(TEAMS[y.a].n));
-  const fas=Object.entries(fa).map(([ti,v])=>({ti:+ti,...v})).sort((x,y)=>(y.inn.length+y.out.length)-(x.inn.length+x.out.length));
+  const I={};TEAMS.forEach((t,i)=>{I[t.id]=i;});const L=v=>Array.isArray(v)?v:[];
+  const ok=(PPV.TX||[]).filter(x=>x.status==="approved"&&I[x.team_a]!=null).sort((x,y)=>new Date(y.approved_at||y.created_at)-new Date(x.approved_at||x.created_at));
+  const trades=ok.filter(x=>x.type==="trade"&&I[x.team_b]!=null).map(x=>({a:I[x.team_a],b:I[x.team_b],ab:L(x.give),ba:L(x.receive),at:x.approved_at||x.created_at}));
+  const fas=ok.filter(x=>x.type==="free_agent").map(x=>({ti:I[x.team_a],inn:L(x.receive),out:L(x.give),at:x.approved_at||x.created_at}));
   return _tx={trades,fas};}
+const txDate=at=>{if(!at)return "";const d=new Date(at);return isNaN(d)?"":d.toLocaleString("es-MX",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});};
 const txMon=(n,cls)=>`<div class="tx-mon ${cls}"><i>${cls==="in"?"+":"−"}</i>${box(n,"")}<span>${esc(n)}</span></div>`;
 const txHead=t=>`<header>${crest(t)}<a href="#team-${slug(t)}">${esc(t.n)}</a></header>`;
 function txTrade(x){const A=TEAMS[x.a],B=TEAMS[x.b];
   const side=(t,gets)=>`<div class="tx-side" style="--c:${CONF[t.c].v}">${txHead(t)}<small>Recibe</small>${gets.length?gets.map(n=>txMon(n,"in")).join(""):'<p class="tx-empty">Sin contraparte directa</p>'}</div>`;
-  return `<article class="tx"><div class="tx-top"><span class="tx-kind">Trade</span><span class="tx-date">Fecha por registrar</span></div><div class="tx-sides">${side(A,x.ba)}<span class="tx-arrow" aria-hidden="true">⇄</span>${side(B,x.ab)}</div></article>`;}
+  return `<article class="tx"><div class="tx-top"><span class="tx-kind">Trade</span><span class="tx-date">${txDate(x.at)}</span></div><div class="tx-sides">${side(A,x.ba)}<span class="tx-arrow" aria-hidden="true">⇄</span>${side(B,x.ab)}</div></article>`;}
 function txFa(x){const t=TEAMS[x.ti];
-  return `<article class="tx"><div class="tx-top"><span class="tx-kind k-fa">Free agency</span><span class="tx-date">Fecha por registrar</span></div><div class="tx-side" style="--c:${CONF[t.c].v}">${txHead(t)}${x.inn.length?`<small>Ficha</small>${x.inn.map(n=>txMon(n,"in")).join("")}`:""}${x.out.length?`<small>Libera</small>${x.out.map(n=>txMon(n,"out")).join("")}`:""}</div></article>`;}
+  return `<article class="tx"><div class="tx-top"><span class="tx-kind k-fa">${x.inn.length?"Free agency":"Liberado"}</span><span class="tx-date">${txDate(x.at)}</span></div><div class="tx-side" style="--c:${CONF[t.c].v}">${txHead(t)}${x.inn.length?`<small>Ficha</small>${x.inn.map(n=>txMon(n,"in")).join("")}`:""}${x.out.length?`<small>Libera</small>${x.out.map(n=>txMon(n,"out")).join("")}`:""}</div></article>`;}
 function txTeamHTML(ti){const {trades,fas}=TX(),tr=trades.filter(x=>x.a===ti||x.b===ti),fa=fas.filter(x=>x.ti===ti);if(!tr.length&&!fa.length)return "";
   return `<section><div class="sec-head"><div><div class="label">${tr.length} ${tr.length===1?"trade":"trades"}${fa.length?" · free agency":""} desde el draft</div><h2>Trades y <em>fichajes</em></h2></div><a class="link" href="#draft" data-goto="txSec">Ver todo el mercado</a></div><div class="tx-g">${tr.map(txTrade).join("")}${fa.map(txFa).join("")}</div></section>`;}
 let txF="all";
 function renderTx(){const {trades,fas}=TX();
-  document.getElementById("txFeed").innerHTML=[...(txF!=="fa"?trades.map(txTrade):[]),...(txF!=="trade"?fas.map(txFa):[])].join("");
-  document.getElementById("txCount").textContent=`${trades.length} trades · ${fas.length} equipos en free agency`;}
+  document.getElementById("txFeed").innerHTML=[...(txF!=="fa"?trades.map(x=>[x.at,txTrade(x)]):[]),...(txF!=="trade"?fas.map(x=>[x.at,txFa(x)]):[])].sort((a,b)=>new Date(b[0]||0)-new Date(a[0]||0)).map(x=>x[1]).join("")||'<p class="tx-empty">Todavia no hay movimientos aprobados.</p>';
+  document.getElementById("txCount").textContent=`${trades.length} trades · ${fas.length} ${fas.length===1?"movimiento":"movimientos"} de free agency`;}
 document.querySelectorAll("#txSeg button").forEach(b=>b.addEventListener("click",()=>{txF=b.dataset.tx;document.querySelectorAll("#txSeg button").forEach(x=>x.setAttribute("aria-pressed",x===b));renderTx();}));
 safe(()=>renderTx(),"renderTx");
 
