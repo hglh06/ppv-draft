@@ -1865,11 +1865,22 @@ table.db.dbt{width:100%;min-width:0;table-layout:fixed}
 .wv-l a span{color:var(--mute);font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wv-fa{font-size:.85rem;color:var(--mute)}
 /* free agency por columnas de puntos */
-.fa-cols{display:flex;gap:10px;overflow-x:auto;padding-bottom:10px;align-items:flex-start;scroll-snap-type:x proximity}
-.fa-col{flex:0 0 190px;background:var(--ink-2);border:1px solid var(--line);scroll-snap-align:start}
-.fa-col-h{display:flex;align-items:baseline;gap:8px;padding:8px 12px;border-bottom:2px solid var(--volt);position:sticky;top:0;background:var(--ink-2)}
-.fa-col-h b{font-family:var(--f-display);font-weight:900;font-size:1.8rem;color:var(--volt);line-height:1}
-.fa-col-h small{font-family:var(--f-label);text-transform:uppercase;letter-spacing:.06em;color:var(--mute);font-size:.75rem}
+.fa-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.fa-search{flex:1 1 240px;max-width:360px}
+.fa-search input{width:100%;padding:10px 14px;background:var(--ink-2);border:1px solid var(--line);color:var(--chalk);font:inherit;border-radius:0}
+.fa-search input:focus{outline:none;border-color:var(--volt)}
+.fa-tabs{display:flex;flex-wrap:wrap;gap:6px}
+.fa-tabs button{display:flex;align-items:baseline;gap:5px;padding:6px 10px;background:var(--ink-2);border:1px solid var(--line);color:var(--chalk);cursor:pointer;font:inherit}
+.fa-tabs button b{font-family:var(--f-display);font-weight:900;font-size:1.15rem;line-height:1}
+.fa-tabs button small{font-family:var(--f-label);text-transform:uppercase;letter-spacing:.05em;color:var(--mute);font-size:.68rem}
+.fa-tabs button:hover{border-color:var(--volt)}
+.fa-tabs button[aria-selected="true"]{background:var(--volt);border-color:var(--volt);color:var(--ink)}
+.fa-tabs button[aria-selected="true"] small{color:var(--ink)}
+.fa-tabs.dim button{opacity:.55}
+.fa-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));background:var(--ink-2);border:1px solid var(--line);border-top:2px solid var(--volt)}
+.fa-list>.hint{padding:14px;margin:0;color:var(--mute)}
+.fa-list .fa-it{border-top:0;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent);padding:6px 10px}
+.fa-it small{font-family:var(--f-label);color:var(--mute);font-size:.75rem;flex:none}
 .fa-it{display:flex;align-items:center;gap:6px;width:100%;padding:4px 10px;background:none;border:0;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent);color:var(--chalk);text-align:left;cursor:pointer;font:inherit;font-size:.9rem}
 .fa-it:hover{background:#1e1e23;color:var(--volt)}
 .fa-it img{width:34px;height:28px;object-fit:contain;image-rendering:pixelated;flex:none}
@@ -1885,3 +1896,7 @@ table.db.dbt{width:100%;min-width:0;table-layout:fixed}
 .pk .pk-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .pk .rel-btn{background:none;border:1px solid color-mix(in srgb,#ff4b2b 55%,transparent);color:#ff8a7a;font-family:var(--f-label);text-transform:uppercase;letter-spacing:.06em;font-size:.72rem;padding:4px 10px;cursor:pointer}
 .pk .rel-btn:hover{background:#ff4b2b;color:#fff}
+/* mega sin sprite propio: el base con etiqueta MEGA */
+.mega-fb{position:relative;display:inline-block;line-height:0;flex:none}
+.mega-fb>b{position:absolute;left:50%;bottom:-2px;transform:translateX(-50%);font:900 9px/1 var(--f-label);letter-spacing:.08em;padding:2px 4px;background:#7B2CFF;color:#fff;border-radius:3px;pointer-events:none;white-space:nowrap}
+.fa-list>.hint{grid-column:1/-1}

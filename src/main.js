@@ -56,7 +56,7 @@ function applyChrome(P) {
       mvp.querySelector(".label").textContent = `Lider en KOs · Temporada ${S.number}`
       mvp.querySelector("h3").textContent = name
       const img = mvp.querySelector(".mvp-art"), id = window.__POKE_IDS?.[name]
-      if (img) { if (id) img.src = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/animated/${id}.gif`; else if (P.SPRITE[name]) img.src = P.SPRITE[name]; else img.remove() }
+      if (img) { if (P.SPRITE[name]) { img.src = P.SPRITE[name]; img.classList.add("boxi") } else img.remove() }
       const b = mvp.querySelectorAll(".kd b")
       ;[k, d, g, (k / (d || 1)).toFixed(2)].forEach((v, i) => { if (b[i]) b[i].textContent = v })
     }

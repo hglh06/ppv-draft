@@ -61,11 +61,16 @@ function renderLogin(mode = "in") {
       if (!session) { msg.className = "msg-err"; msg.textContent = "El enlace ya no es válido (expiró o ya se usó). Pide uno nuevo en \"Olvidé mi contraseña\" y ábrelo desde el correo más reciente."; return }
       r = await supabase.auth.updateUser({ password: pw })
     }
-    if (r.error) { msg.className = "msg-err"; msg.textContent = r.error.message; return }
+    if (r.error) {
+      const em = String(r.error.message || ""), mailFail = /sending|recovery email|confirmation email|quota|smtp|rate limit/i.test(em) || r.error.status === 429 || (r.error.status >= 500 && (mode === "reset" || mode === "up"))
+      msg.className = "msg-err"
+      msg.textContent = mailFail ? "No se pudo mandar el correo: el servicio de correos de la liga llegó a su límite por ahora. Si ya te llegó un correo antes, usa el enlace más reciente (revisa spam); si no, avísale al comisionado para que te ayude o inténtalo más tarde." : em
+      return
+    }
     msg.className = "msg-ok"
     if (mode === "in") { msg.textContent = "Listo, entrando…"; location.hash = "#home"; location.reload() }
     if (mode === "up") msg.textContent = "Cuenta creada. Revisa tu correo para confirmarla y avisale al admin para que te ligue a tu equipo."
-    if (mode === "reset") msg.textContent = "Te mandamos un correo con el enlace para cambiar tu contrasena."
+    if (mode === "reset") msg.textContent = "Te mandamos un correo con el enlace para cambiar tu contraseña. Si no aparece en unos minutos, revisa la carpeta de spam o correo no deseado."
     if (mode === "recovery") { msg.textContent = "Contrasena actualizada."; setTimeout(() => location.replace("/"), 900) }
   }
 }
@@ -458,12 +463,37 @@ async function releaseMon(name) {
   catch (e) { toast(e.message || String(e)) }
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-release]"); if (b) { e.preventDefault(); releaseMon(b.dataset.release) } })
+// free agency: buscador + pestañas por puntos (sin scroll horizontal)
+const FA = { free: [], tab: null, q: "" }
+const sURL = n => (P.sprUrl ? P.sprUrl(n) : P.SPRITE[n]) || ""
+const faNorm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+function faItem(f, showPts) {
+  return `<button type="button" class="fa-it${f.copy ? " shiny" : ""}" data-fa="${esc(f.n)}" title="Solicitar a ${esc(f.n)}${f.copy ? ` (copia shiny: ${f.cost} pts)` : ""}">${sURL(f.n) ? `<img class="boxi" src="${sURL(f.n)}" alt="" loading="lazy">` : ""}<span>${esc(f.n)}</span>${f.copy ? `<i class="shiny-star" title="Queda la copia shiny: cuesta ${f.cost} pts">✦</i>` : ""}${showPts ? `<small class="num">${f.pts}</small>` : ""}</button>`
+}
+function renderFAList() {
+  const box = document.getElementById("drFa"); if (!box) return
+  const tabs = box.querySelector(".fa-tabs"), list = box.querySelector(".fa-list"), free = FA.free
+  const tiers = [...new Set(free.map(f => f.pts))].sort((a, b) => b - a)
+  if (FA.tab == null || (FA.tab !== "all" && !tiers.includes(FA.tab))) FA.tab = tiers[0] ?? "all"
+  const q = faNorm(FA.q.trim())
+  tabs.innerHTML = tiers.map(t => `<button type="button" role="tab" data-fat="${t}" aria-selected="${!q && FA.tab === t}"><b class="num">${t}</b><small>pts · ${free.filter(f => f.pts === t).length}</small></button>`).join("")
+    + (tiers.length ? `<button type="button" role="tab" data-fat="all" aria-selected="${!q && FA.tab === "all"}"><b>Todos</b><small>${free.length}</small></button>` : "")
+  tabs.classList.toggle("dim", !!q)
+  let items = q ? free.filter(f => faNorm(f.n).includes(q)) : FA.tab === "all" ? free : free.filter(f => f.pts === FA.tab)
+  items = items.slice().sort((a, b) => b.pts - a.pts || a.n.localeCompare(b.n))
+  list.innerHTML = !free.length ? `<p class="hint">No hay Pokémon libres que te alcancen.</p>`
+    : items.length ? items.map(f => faItem(f, !!q || FA.tab === "all")).join("") : `<p class="hint">Ningún Pokémon libre coincide con “${esc(FA.q.trim())}”.</p>`
+}
 function renderFA(free) {
   const box = document.getElementById("drFa"); if (!box) return
-  const tiers = [...new Set(free.map(f => f.pts))].sort((a, b) => b - a)
-  box.innerHTML = tiers.length ? tiers.map(t => { const g = free.filter(f => f.pts === t)
-    return `<div class="fa-col"><div class="fa-col-h"><b class="num">${t}</b><small>pts · ${g.length}</small></div>${g.map(f => `<button type="button" class="fa-it${f.copy ? " shiny" : ""}" data-fa="${esc(f.n)}" title="Solicitar a ${esc(f.n)}${f.copy ? ` (copia shiny: ${f.cost} pts)` : ""}">${P.SPRITE[f.n] ? `<img class="boxi" src="${P.SPRITE[f.n]}" alt="" loading="lazy">` : ""}<span>${esc(f.n)}</span>${f.copy ? `<i class="shiny-star" title="Queda la copia shiny: cuesta ${f.cost} pts">✦</i>` : ""}</button>`).join("")}</div>` }).join("")
-    : `<p class="hint">No hay Pokémon libres que te alcancen.</p>`
+  FA.free = free || []
+  if (!box.querySelector(".fa-list")) {
+    box.innerHTML = `<div class="fa-bar"><label class="fa-search"><span class="sr-only">Buscar Pokémon libre</span><input type="search" id="faQ" placeholder="Buscar Pokémon libre…" autocomplete="off"></label><div class="fa-tabs" role="tablist" aria-label="Puntos"></div></div><div class="fa-list"></div>`
+    const inp = box.querySelector("#faQ"); inp.value = FA.q
+    inp.addEventListener("input", () => { FA.q = inp.value; renderFAList() })
+    box.querySelector(".fa-tabs").addEventListener("click", e => { const b = e.target.closest("[data-fat]"); if (!b) return; FA.q = ""; inp.value = ""; FA.tab = b.dataset.fat === "all" ? "all" : +b.dataset.fat; renderFAList() })
+  }
+  renderFAList()
 }
 // lista de preselección: si se te acaba el tiempo, el autopick toma el primero que siga disponible
 let qSaveT = null
@@ -494,7 +524,7 @@ function draftBoard() {
   const pickNo = (ri, ci) => ri % 2 === 0 ? ci + 1 : N - ci
   const paid = {}; DR.picks.forEach(p => { paid[p.round + "|" + p.team_id] = p.points_paid })
   const sx = el.scrollLeft, sy = el.scrollTop
-  const sprite = (n, shiny) => P.SPRITE[n] ? `<img class="db-spr boxi${shiny ? " shiny" : ""}" src="${P.SPRITE[n]}" alt="" loading="lazy">` : ((shiny ? H.sprShiny : H.spr)?.(n, "db-spr") || "")
+  const sprite = (n, shiny) => sURL(n) ? `<img class="db-spr boxi${shiny ? " shiny" : ""}" src="${sURL(n)}" alt="" loading="lazy">` : ((shiny ? H.sprShiny : H.spr)?.(n, "db-spr") || "")
   el.innerHTML = `<table class="db dbt"><thead><tr><th class="rc" scope="col">R</th>${P.DRAFT_ORDER.map((ti, ci) => { const T = P.TEAMS[ti]
       const cur = live && ds.current_team_id === T.id
       return `<th scope="col" class="${ti === P.ME ? "mine" : ""} ${cur ? "cur" : ""}" style="--c:${P.CONF[T.c]?.v || "var(--volt)"}"><a href="#team-${slugT(T)}">${window.__crest ? window.__crest(T) : ""}<span>${esc(T.ab)}</span></a></th>` }).join("")}</tr></thead>
@@ -593,9 +623,9 @@ function draftList() {
     const ok = n => (c.takenN[n] || 0) < (P.COPIES[n]?.max || 1) && !DR.picks.some(p => p.team_id === c.me.id && p.pokemon?.name === n) && c.costOf(n) <= c.myLeft
     const firstOk = Q.findIndex(ok)
     qBox.innerHTML = `<div class="dq-h"><span class="lab">Tu lista de preselección</span><span class="hint">${Q.length ? (firstOk >= 0 ? `Si se te acaba el tiempo se elige <b>${esc(Q[firstOk])}</b>.` : "Ninguno de tu lista sigue disponible: el autopick elegirá el más caro que te alcance.") : "Toca ☆ en un Pokémon para agregarlo. Si se te acaba el tiempo, se elige el primero de tu lista que siga disponible."}</span></div>`
-      + (Q.length ? `<div class="dq-l">${Q.map((n, i) => `<span class="dq ${ok(n) ? "" : "off"} ${i === firstOk ? "next" : ""}"><b>${i + 1}</b>${P.SPRITE[n] ? `<img class="boxi" src="${P.SPRITE[n]}" alt="">` : ""}<span>${esc(n)}</span>${i ? `<button type="button" data-qup="${i}" aria-label="Subir a ${esc(n)}">↑</button>` : ""}<button type="button" data-qx="${i}" aria-label="Quitar a ${esc(n)}">×</button></span>`).join("")}</div>` : "")
+      + (Q.length ? `<div class="dq-l">${Q.map((n, i) => `<span class="dq ${ok(n) ? "" : "off"} ${i === firstOk ? "next" : ""}"><b>${i + 1}</b>${sURL(n) ? `<img class="boxi" src="${sURL(n)}" alt="">` : ""}<span>${esc(n)}</span>${i ? `<button type="button" data-qup="${i}" aria-label="Subir a ${esc(n)}">↑</button>` : ""}<button type="button" data-qx="${i}" aria-label="Quitar a ${esc(n)}">×</button></span>`).join("")}</div>` : "")
   }
-  const sprite = p => P.SPRITE[p[0]] ? `<img class="boxi" src="${P.SPRITE[p[0]]}" alt="" loading="lazy">` : p[3] ? `<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/${p[3]}.png" alt="" loading="lazy">` : ""
+  const sprite = p => sURL(p[0]) ? `<img class="boxi" src="${sURL(p[0])}" alt="" loading="lazy">` : ""
   const inQ = new Set(DR.queue || [])
   sh.querySelector("#drList").innerHTML = list.map(p => { const n = p[0], copy = (c.takenN[n] || 0) > 0, off = !c.myTurn || c.blocked(n), q = inQ.has(n)
     return `<div class="pk-it"><button type="button" data-pk="${esc(n)}" ${off ? "disabled" : ""} class="${copy ? "is-shiny" : ""} ${!c.myTurn ? "view" : ""}" title="${copy ? "Sería una copia shiny" : ""}">${sprite(p)}<span>${esc(n)}<br><small>${c.costOf(n)} pts${copy ? " · ✦ shiny" : ""}</small>
