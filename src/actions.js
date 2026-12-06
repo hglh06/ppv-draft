@@ -452,7 +452,7 @@ async function releaseMon(name) {
   const pend = (P.TX || []).some(x => x.type === "free_agent" && x.status === "pending_admin" && x.team_a === me.id && (x.give || []).includes(name))
   if (pend) return toast(`Ya tienes una solicitud pendiente para soltar a ${name}.`)
   const ti = P.TEAMS.findIndex(t => t.id === me.id), row = (P.PROFILES[ti]?.[5] || []).find(r => r[0] === name), shiny = !!row?.[10]
-  if (!confirm(`¿Soltar a ${name}?\n\nQueda libre para cualquier equipo. No gasta ninguno de tus cambios con FA y el comisionado lo tiene que aprobar.`)) return
+  if (!confirm(`¿Soltar a ${name}?\n\nQueda libre para cualquier equipo. No gasta ninguno de tus cambios con FA ni mueve tu lugar en waivers. El comisionado lo tiene que aprobar.`)) return
   if (!confirm(`Confirma otra vez: ¿seguro que quieres soltar a ${name}?${shiny ? "\n\nEs tu repetido (shiny): después tendrás que esperar una semana entera para agarrar otro repetido." : ""}\n\nUna vez aprobado no se puede deshacer.`)) return
   try { await rpc("request_free_agent", { p_team_id: me.id, p_give: [name], p_receive: [] }); toast(`Solicitud enviada: el comisionado la tiene que aprobar para soltar a ${name}.`); P.TX = P.TX || []; P.TX.push({ type: "free_agent", status: "pending_admin", team_a: me.id, give: [name], receive: [] }) }
   catch (e) { toast(e.message || String(e)) }

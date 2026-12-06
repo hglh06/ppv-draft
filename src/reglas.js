@@ -64,6 +64,7 @@ function chapters(P) {
       `Cada entrenador tiene un máximo de ${B(`${n(R.max_fa, 10)} cambios con FA`)} en la temporada y trades ilimitados con otros entrenadores.`,
       `Los cambios con FA funcionan por waivers. El orden inicial de waivers es el inverso al orden del draft.`,
       `Los cambios se solicitan en la página y se procesan en dos tandas por semana: la noche de lunes a martes y la noche de martes a miércoles.`,
+      `Se puede soltar un Pokémon sin agarrar otro (botón "Soltar" en el roster). Lo aprueba el comisionado, no gasta cambios con FA y no mueve tu lugar en waivers.`,
       `Al terminar el draft hay un periodo de gracia para pedir cambios con FA o trades sin que cuenten como cambio.`,
       `Un trade no puede tener más de ${n(R.trade_max_diff, 3)} puntos de diferencia entre lo que da cada equipo. Una oferta puede incluir más de un Pokémon. Lo aceptan los dos entrenadores y lo aprueba el comisionado.`,
       `Un Pokémon que llega por trade debe quedarse en el equipo al menos dos semanas completas.`,
