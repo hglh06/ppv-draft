@@ -612,7 +612,7 @@ export async function renderAdmin(P, ui) {
         if (b.id === "gSave" && plan) {
           const c = readCfg()
           if (saved.length && !confirm(`Ya hay ${saved.length} series de fase regular. Se borran (si ninguna se ha jugado) y se reemplazan. ¿Seguir?`)) return
-          const row = { regular_weeks: c.weeks, reveal_weekly: c.reveal, schedule_start: c.start ? `${c.start}T00:00:00-06:00` : null }
+          const row = { regular_weeks: c.weeks, reveal_weekly: c.reveal, schedule_start: c.start ? `${c.start}T01:00:00-06:00` : null }
           const { error } = settings.id ? await supabase.from("league_settings").update(row).eq("id", settings.id) : await supabase.from("league_settings").insert({ ...row, season_id: sid })
           if (error) throw error
           const n = await rpc("save_schedule", { p_season_id: sid, p_matches: plan.map(m => ({ week: m.week, a: m.a, b: m.b, conference_id: m.conference_id || null })), p_replace: !!saved.length })

@@ -440,6 +440,9 @@ async function draftFetch() {
 }
 // ---------- Trades: orden de waivers y free agency por columnas de puntos ----------
 function renderWaivers() {
+  const slot = document.getElementById("trNewSlot")
+  if (slot) slot.innerHTML = P.ME >= 0 && !P.IS_ARCHIVE && myTeam() ? `<button type="button" class="btn sm" id="trNew">⇄ Proponer trade</button>` : ""
+  const tb = document.getElementById("trNew"); if (tb) tb.onclick = () => openTrade()
   const box = document.getElementById("wvList"); if (!box) return
   const R = P.RULES, IDX = {}; P.TEAMS.forEach((t, i) => { IDX[t.id] = i })
   const rows = (P.WAIVERS || []).filter(w => IDX[w.team_id] != null).sort((a, b) => a.position - b.position)
@@ -783,7 +786,7 @@ function revealNote() {
   if (!next) return
   const host = document.querySelector("#page-matches .s-body") || document.getElementById("page-matches"); if (!host) return
   const n = document.createElement("div"); n.className = "reveal-note"
-  n.innerHTML = `<span class="label">Calendario</span><b>La jornada ${next} se revela el ${esc(P.revealLabel(next))}</b><span>Los enfrentamientos se publican cada lunes.</span>`
+  n.innerHTML = `<span class="label">Calendario</span><b>La jornada ${next} se revela el ${esc(P.revealLabel(next))}</b><span>Los enfrentamientos se publican cada lunes a la 1:00 a.m. (hora del centro de México).</span>`
   host.prepend(n)
 }
 function safeRun(f) { Promise.resolve().then(f).catch(e => console.warn("[PPV]", e)) }

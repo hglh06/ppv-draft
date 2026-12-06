@@ -391,26 +391,32 @@
     </div>
   </section>
   <div class="wrap s-body">
-    <section id="txSec">
-      <div class="sec-head"><div><div class="label" id="txCount"></div><h2>Trades y <em>fichajes</em></h2></div><div class="seg" role="group" aria-label="Filtrar movimientos" id="txSeg"><button type="button" data-tx="all" aria-pressed="true">Todos</button><button type="button" data-tx="trade" aria-pressed="false">Trades</button><button type="button" data-tx="fa" aria-pressed="false">Free agency</button></div></div>
-      <p class="mv-note">Cada trade y cambio con free agency aprobado por el comisionado, del más reciente al más antiguo, con su fecha de aprobación.</p>
-      <div class="tx-g" id="txFeed"></div>
-    </section>
+    <div class="tr-cols">
+      <div class="tr-left">
     <section>
-      <div class="sec-head"><div><div class="label" id="drMovesCount"></div><h2>Movimientos desde el <em>draft</em></h2></div></div>
-      <p class="mv-note">Resumen por equipo: lo que llego y lo que salio, comparando el tablero del draft con los rosters actuales.</p>
-      <div class="mv-g" id="drMoves"></div>
+      <div class="sec-head"><div><div class="label" id="drFaCount"></div><h2>Free <em>agency</em></h2></div><div class="tr-acts"><span id="trNewSlot"></span><a class="link" href="#pokedex">Ver Pokédex completa</a></div></div>
+      <div class="fa-note" id="drFaNote"></div>
+      <div class="fa-box" id="drFa"></div>
     </section>
     <section id="wvSec">
       <div class="sec-head"><div><div class="label" id="wvCount"></div><h2>Orden de <em>waivers</em></h2></div></div>
       <p class="mv-note" id="wvNote"></p>
       <ol class="wv-l" id="wvList"></ol>
     </section>
-    <section>
-      <div class="sec-head"><div><div class="label" id="drFaCount"></div><h2>Free <em>agency</em></h2></div><a class="link" href="#pokedex">Ver Pokedex completa</a></div>
-      <div class="fa-note" id="drFaNote"></div>
-      <div class="fa-box" id="drFa"></div>
+      </div>
+      <aside class="tr-right" aria-label="Últimos movimientos">
+    <section id="txSec">
+      <div class="sec-head"><div><div class="label" id="txCount"></div><h2>Últimos <em>movimientos</em></h2></div><div class="seg" role="group" aria-label="Filtrar movimientos" id="txSeg"><button type="button" data-tx="all" aria-pressed="true">Todos</button><button type="button" data-tx="trade" aria-pressed="false">Trades</button><button type="button" data-tx="fa" aria-pressed="false">Free agency</button></div></div>
+      <p class="mv-note">Trades y cambios con free agency aprobados, del más reciente al más antiguo.</p>
+      <div class="tx-g" id="txFeed"></div>
     </section>
+      </aside>
+    </div>
+    <details class="mv-det">
+      <summary class="sec-head"><div><div class="label" id="drMovesCount"></div><h2>Movimientos desde el <em>draft</em></h2></div><span class="mv-tog">Ver resumen por equipo</span></summary>
+      <p class="mv-note">Resumen por equipo: lo que llego y lo que salio, comparando el tablero del draft con los rosters actuales.</p>
+      <div class="mv-g" id="drMoves"></div>
+    </details>
   </div>
 </main>
 <!-- ================= MI EQUIPO ================= -->

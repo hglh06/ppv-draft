@@ -1900,3 +1900,22 @@ table.db.dbt{width:100%;min-width:0;table-layout:fixed}
 .mega-fb{position:relative;display:inline-block;line-height:0;flex:none}
 .mega-fb>b{position:absolute;left:50%;bottom:-2px;transform:translateX(-50%);font:900 9px/1 var(--f-label);letter-spacing:.08em;padding:2px 4px;background:#7B2CFF;color:#fff;border-radius:3px;pointer-events:none;white-space:nowrap}
 .fa-list>.hint{grid-column:1/-1}
+/* trades: disponibles a la izquierda, ultimos movimientos a la derecha */
+.tr-cols{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:32px;align-items:start}
+.tr-left>section+section{margin-top:40px}
+.tr-right{position:sticky;top:84px;max-height:calc(100vh - 100px);overflow-y:auto;overscroll-behavior:contain;padding-right:4px;scrollbar-width:thin}
+.tr-right .sec-head{flex-wrap:wrap;gap:10px}
+.tr-right .tx-g{grid-template-columns:1fr}
+.tr-right .tx{padding:14px}
+.tr-acts{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.tr-left .fa-list{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+.tr-left .wv-l{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+.mv-det{margin-top:48px}
+.mv-det>summary{list-style:none;cursor:pointer}
+.mv-det>summary::-webkit-details-marker{display:none}
+.mv-det .mv-tog{font-family:var(--f-label);text-transform:uppercase;letter-spacing:.08em;font-size:.8rem;color:var(--volt);border:1px solid var(--line);padding:6px 12px;white-space:nowrap}
+.mv-det[open] .mv-tog::after{content:" ▲"}
+.mv-det:not([open]) .mv-tog::after{content:" ▼"}
+.mv-det[open] .mv-tog{color:var(--mute)}
+@media (max-width:980px){.tr-cols{grid-template-columns:1fr}.tr-right{position:static;max-height:none;overflow:visible;padding:0}}
+.tr-right .sec-head h2{font-size:clamp(2rem,3.4vw,3.2rem)}
