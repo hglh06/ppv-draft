@@ -1919,3 +1919,8 @@ table.db.dbt{width:100%;min-width:0;table-layout:fixed}
 .mv-det[open] .mv-tog{color:var(--mute)}
 @media (max-width:980px){.tr-cols{grid-template-columns:1fr}.tr-right{position:static;max-height:none;overflow:visible;padding:0}}
 .tr-right .sec-head h2{font-size:clamp(2rem,3.4vw,3.2rem)}
+/* semana por revelar */
+.wk-hidden{margin-top:18px;padding:28px;border:1px dashed var(--line);background:var(--ink-2);text-align:center}
+.wk-hidden h3{font-family:var(--f-display);font-weight:900;font-size:2.4rem;text-transform:uppercase;margin:6px 0}
+.wk-hidden p{color:var(--mute);margin:0}
+#weeks button.hid{opacity:.55;border-style:dashed}

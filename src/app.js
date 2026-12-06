@@ -251,7 +251,8 @@ function mcard(m,top){
   const lab=top!==undefined?`Semana ${m.w}`:(m.seq.length===3?"Final · 3 juegos":"Final · 2-0");
   return `<article class="mc ${top===undefined&&(m.a===ME||m.b===ME)?"mine":""}" data-mi="${m.i}" tabindex="0" style="--c:${CONF[m.c].v}" aria-label="Ver detalle de la serie: ${esc(TEAMS[m.a].n)} ${m.ga}, ${esc(TEAMS[m.b].n)} ${m.gb}"><div class="sides">${mside(m,"a")}${mside(m,"b")}</div><div class="meta">${res}<span class="label">${lab}</span><div class="rps">${reps}</div></div></article>`;
 }
-document.getElementById("weeks").innerHTML=Array.from({length:WEEKS},(_,i)=>`<button type="button" data-w="${i+1}"><small>Semana</small>${i+1}</button>`).join("");
+const MW_TOTAL=Math.max(WEEKS,PPV.TOTAL_WEEKS||0);const wkHid=w=>!!(PPV.weekHidden&&PPV.weekHidden(w))&&!PPV.PENDING.some(p=>p.w===w)&&!MATCHES.some(m=>m.w===w);
+document.getElementById("weeks").innerHTML=Array.from({length:MW_TOTAL},(_,i)=>`<button type="button" data-w="${i+1}" class="${wkHid(i+1)?"hid":""}"${wkHid(i+1)?` title="Se revela el ${PPV.revealLabel(i+1)}"`:""}><small>Semana</small>${i+1}</button>`).join("");
 const mteam=document.getElementById("mteam");
 mteam.innerHTML+=CKEYS.map(c=>`<optgroup label="${CONF[c].name}">${TEAMS.map((t,i)=>[t,i]).filter(([t])=>t.c===c).sort((x,y)=>x[0].n.localeCompare(y[0].n)).map(([t,i])=>`<option value="${i}">${esc(t.n)}</option>`).join("")}</optgroup>`).join("");
 function renderMatches(){
@@ -262,16 +263,17 @@ function renderMatches(){
     const ti=+mTeam,t=TEAMS[ti];
     const ms=MATCHES.filter(m=>m.a===ti||m.b===ti).sort((x,y)=>x.w-y.w).map(m=>m.a===ti?m:{...m,a:m.b,b:m.a,ga:m.gb,gb:m.ga,seq:[...m.seq].map(x=>x==="a"?"b":"a").join("")});
     let gw=0,gl=0;ms.forEach(m=>{gw+=m.ga;gl+=m.gb;});
-    const bye=Array.from({length:WEEKS},(_,i)=>i+1).find(w=>!ms.some(m=>m.w===w));
+    const bye=Array.from({length:MW_TOTAL},(_,i)=>i+1).find(w=>!wkHid(w)&&!ms.some(m=>m.w===w)&&!PPV.PENDING.some(p=>p.w===w&&(p.a===ti||p.b===ti)));
     box.innerHTML=`<div class="tsum" style="--c:${CONF[t.c].v}">${crest(t)}<div><span class="label" style="color:${CONF[t.c].v}">${CONF[t.c].name} · #${t.rank}</span><h2>${esc(t.n)}</h2></div>
       <div class="kv"><span class="label">Series</span><b class="num">${t.w}-${t.l}</b></div>
       <div class="kv"><span class="label">Juegos</span><b class="num">${gw}-${gl}</b></div>
-      <div class="kv"><span class="label">Descanso</span><b class="num">Sem ${bye}</b></div>
+      ${bye?`<div class="kv"><span class="label">Descanso</span><b class="num">Sem ${bye}</b></div>`:""}
       <button type="button" class="btn ghost clear" id="mclear">Ver por semana</button></div>
       <div class="mcols one"><div class="mlist">${ms.map(m=>mcard(m,ti)).join("")}</div></div>`;
     cnt.textContent=`${ms.length} series`;
     return;
   }
+  if(wkHid(mWeek)){box.innerHTML=`<div class="wsum"><h2>Semana ${mWeek}</h2></div><div class="wk-hidden"><span class="label">Calendario</span><h3>Por revelar</h3><p>Los enfrentamientos de la semana ${mWeek} se publican el ${esc(PPV.revealLabel(mWeek))} a la 1:00 a.m. (hora del centro de México).</p></div>`;cnt.textContent=`Semana ${mWeek} de ${MW_TOTAL} · por revelar`;return;}
   const wk=MATCHES.filter(m=>m.w===mWeek);
   const confs=mConf==="all"?CKEYS:[mConf];
   const shown=wk.filter(m=>confs.includes(m.c));
@@ -280,7 +282,7 @@ function renderMatches(){
   const col=c=>{
     const list=wk.filter(m=>m.c===c);
     const pend=PPV.PENDING.filter(p=>p.w===mWeek&&p.c===c);
-    const playing=new Set(list.flatMap(m=>[m.a,m.b]).concat(pend.flatMap(p=>[p.a,p.b])));
+    const playing=new Set(wk.flatMap(m=>[m.a,m.b]).concat(PPV.PENDING.filter(p=>p.w===mWeek).flatMap(p=>[p.a,p.b])));
     const byes=TEAMS.map((t,i)=>[t,i]).filter(([t,i])=>t.c===c&&!playing.has(i));
     return `<div class="mcol"><div class="conf-title" style="--c:${CONF[c].v}"><h2 style="color:${CONF[c].v}">${CONF[c].name}</h2><span class="label">${list.length} series</span><span class="rule"></span></div>
       <div class="mlist">${list.map(m=>mcard(m)).join("")}${pend.map(PPV.hooks.pendingCard).join("")}${byes.map(([t])=>`<div class="bye">${crest(t)}<span><strong>${esc(t.n)}</strong> descansa esta semana</span></div>`).join("")}</div></div>`;
@@ -291,7 +293,7 @@ function renderMatches(){
      <div><b class="num">${three}</b><span class="label">Series a 3 juegos</span></div>
      <div><b class="num">${games}</b><span class="label">Juegos</span></div><button type="button" class="btn ghost sh-sm" data-sharek="week" data-arg="${mWeek}" style="margin-left:auto">⤴ Compartir semana</button></div>
     ${potwMini(mWeek)}<div class="mcols ${confs.length===1?"one":""}">${confs.map(col).join("")}</div>`;
-  cnt.textContent=`Semana ${mWeek} de ${WEEKS}`+(PPV.PENDING.length?` · ${PPV.PENDING.filter(p=>p.w===mWeek).length} por jugar`:MATCHES.length?" · fase regular terminada":" · calendario por publicar");
+  cnt.textContent=`Semana ${mWeek} de ${MW_TOTAL}`+(PPV.PENDING.length?` · ${PPV.PENDING.filter(p=>p.w===mWeek).length} por jugar`:MATCHES.length?" · fase regular terminada":" · calendario por publicar");
 }
 document.getElementById("weeks").addEventListener("click",e=>{const b=e.target.closest("button[data-w]");if(!b)return;mWeek=+b.dataset.w;mTeam="";mteam.value="";renderMatches();});
 document.querySelectorAll("#mconf button").forEach(b=>b.addEventListener("click",()=>{mConf=b.dataset.mc;document.querySelectorAll("#mconf button").forEach(x=>x.setAttribute("aria-pressed",x===b));renderMatches();}));
