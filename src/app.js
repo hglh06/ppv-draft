@@ -407,7 +407,7 @@ function renderProfile(ti){
     return `<article class="pk ${r===mvp?"star":""}" data-mon="${esc(n)}" style="--t1:${c1};--t2:${c2}">${r===mvp?`<span class="tag">MVP del equipo</span>`:""}
       <div class="hd"><div><h3>${getNick(ti,n)?esc(getNick(ti,n)):esc(n)}</h3>${getNick(ti,n)?`<span class="species">${esc(n)}</span>`:""}<div class="cost num">${cost}<small>pts de draft</small></div>${shiny?SHINY_TAG:""}</div>${shiny?sprShiny(n):spr(n)}</div>
       <div class="types">${ts.map(x=>`<span class="ty" style="--tc:${TYPE[x][1]}"><i>${TYPE[x][0]}</i></span>`).join("")}</div>
-      <p class="ab">${esc(ab)}</p>${ti===ME?`<button type="button" class="nick-btn" data-nick="${esc(n)}">✎ ${getNick(ti,n)?"Editar apodo":"Poner apodo"}</button>`:""}
+      <p class="ab">${esc(ab)}</p>${ti===ME?`<div class="pk-acts"><button type="button" class="nick-btn" data-nick="${esc(n)}">✎ ${getNick(ti,n)?"Editar apodo":"Poner apodo"}</button><button type="button" class="rel-btn" data-release="${esc(n)}">Soltar</button></div>`:""}
       <div class="gkd"><div><b class="num">${g}</b><span>Partidas</span></div><div><b class="num">${k}</b><span>Kills</span></div><div><b class="num">${d}</b><span>Deaths</span></div><div><b class="num">${d?(k/d).toFixed(2):k?"∞":"—"}</b><span data-tip="kd">K/D</span></div></div>
     </article>`;
   };
@@ -657,7 +657,7 @@ function renderDraft(){
   const free=POOL.filter(p=>dxFree(p[0])&&!ownersOf(p[0]).includes(ME)).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
   const left=MAXP-PROFILES[ME][5].reduce((s,r)=>s+r[1],0);
   document.getElementById("drFaNote").innerHTML=`<span>Te quedan <b>${left} pts</b> de presupuesto.</span><span>${left>0?"Puedes fichar Pokemon que cuesten hasta "+left+" pts.":"Para fichar a alguien tendrias que liberar primero a un Pokemon de tu roster."}</span>`;
-  PPV.hooks.renderFA?PPV.hooks.renderFA(free.map(p=>({n:p[0],pts:nextCost(p[0]),copy:ownersOf(p[0]).length>0}))):document.getElementById("drFa").innerHTML=`<thead><tr><th>Pokemon</th><th>Tipos</th><th>Costo</th><th></th></tr></thead><tbody>${free.map(p=>`<tr><td><span class="fa-n">${box(p[0],"")}${esc(p[0])}</span></td><td><div class="types">${p[2].split("/").map(x=>`<span class="ty" style="--tc:${TYPE[x][1]}"><i>${TYPE[x][0]}</i></span>`).join("")}</div></td><td class="pts num">${nextCost(p[0])}${ownersOf(p[0]).length?`<small> copia ${ownersOf(p[0]).length+1}</small>`:""}</td><td><button type="button" class="fa-btn" data-fa="${esc(p[0])}">Solicitar</button></td></tr>`).join("")}</tbody>`;
+  PPV.hooks.renderFA?PPV.hooks.renderFA(free.map(p=>({n:p[0],pts:p[1],cost:nextCost(p[0]),copy:ownersOf(p[0]).length>0}))):document.getElementById("drFa").innerHTML=`<thead><tr><th>Pokemon</th><th>Tipos</th><th>Costo</th><th></th></tr></thead><tbody>${free.map(p=>`<tr><td><span class="fa-n">${box(p[0],"")}${esc(p[0])}</span></td><td><div class="types">${p[2].split("/").map(x=>`<span class="ty" style="--tc:${TYPE[x][1]}"><i>${TYPE[x][0]}</i></span>`).join("")}</div></td><td class="pts num">${nextCost(p[0])}${ownersOf(p[0]).length?`<small> copia ${ownersOf(p[0]).length+1}</small>`:""}</td><td><button type="button" class="fa-btn" data-fa="${esc(p[0])}">Solicitar</button></td></tr>`).join("")}</tbody>`;
   document.getElementById("drFaCount").textContent=`${free.length} Pokemon libres`;
 }
 document.getElementById("drFa").addEventListener("click",e=>{const b=e.target.closest("[data-fa]");if(!b)return;PPV.hooks.requestFA(b.dataset.fa);});

@@ -1880,3 +1880,8 @@ table.db.dbt{width:100%;min-width:0;table-layout:fixed}
 .dx.taken:hover::after{opacity:.45}
 .dx.taken .own a{position:relative;z-index:2}
 .dx .dx-shiny{position:absolute;top:8px;right:10px;font-style:normal;font-size:1.25rem;color:#FFD84A;text-shadow:0 0 8px rgba(255,216,74,.7);z-index:3}
+
+/* roster: apodo y soltar */
+.pk .pk-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pk .rel-btn{background:none;border:1px solid color-mix(in srgb,#ff4b2b 55%,transparent);color:#ff8a7a;font-family:var(--f-label);text-transform:uppercase;letter-spacing:.06em;font-size:.72rem;padding:4px 10px;cursor:pointer}
+.pk .rel-btn:hover{background:#ff4b2b;color:#fff}

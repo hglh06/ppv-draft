@@ -446,11 +446,23 @@ function renderWaivers() {
     return `<li class="${mine ? "mine" : ""}"><span class="wv-n num">${i + 1}</span><a href="#team-${t.n.toLowerCase().replace(/\s+/g, "-")}"><b>#${esc(t.ab)}</b><span>${esc(t.n)}</span></a><span class="wv-fa num" title="Movimientos de FA usados">${w.fa_used || 0}/${R.max_fa ?? 10}</span></li>` }).join("")
     : `<li class="empty">El orden de waivers se arma al terminar el draft.</li>`
 }
+// soltar un Pokémon sin fichar a nadie: pide confirmar 2 veces y lo aprueba el comisionado; nunca gasta FA
+async function releaseMon(name) {
+  const me = myTeam(); if (!me) return
+  const pend = (P.TX || []).some(x => x.type === "free_agent" && x.status === "pending_admin" && x.team_a === me.id && (x.give || []).includes(name))
+  if (pend) return toast(`Ya tienes una solicitud pendiente para soltar a ${name}.`)
+  const ti = P.TEAMS.findIndex(t => t.id === me.id), row = (P.PROFILES[ti]?.[5] || []).find(r => r[0] === name), shiny = !!row?.[10]
+  if (!confirm(`¿Soltar a ${name}?\n\nQueda libre para cualquier equipo. No gasta ninguno de tus cambios con FA y el comisionado lo tiene que aprobar.`)) return
+  if (!confirm(`Confirma otra vez: ¿seguro que quieres soltar a ${name}?${shiny ? "\n\nEs tu repetido (shiny): después tendrás que esperar una semana entera para agarrar otro repetido." : ""}\n\nUna vez aprobado no se puede deshacer.`)) return
+  try { await rpc("request_free_agent", { p_team_id: me.id, p_give: [name], p_receive: [] }); toast(`Solicitud enviada: el comisionado la tiene que aprobar para soltar a ${name}.`); P.TX = P.TX || []; P.TX.push({ type: "free_agent", status: "pending_admin", team_a: me.id, give: [name], receive: [] }) }
+  catch (e) { toast(e.message || String(e)) }
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-release]"); if (b) { e.preventDefault(); releaseMon(b.dataset.release) } })
 function renderFA(free) {
   const box = document.getElementById("drFa"); if (!box) return
   const tiers = [...new Set(free.map(f => f.pts))].sort((a, b) => b - a)
   box.innerHTML = tiers.length ? tiers.map(t => { const g = free.filter(f => f.pts === t)
-    return `<div class="fa-col"><div class="fa-col-h"><b class="num">${t}</b><small>pts · ${g.length}</small></div>${g.map(f => `<button type="button" class="fa-it${f.copy ? " shiny" : ""}" data-fa="${esc(f.n)}" title="Solicitar a ${esc(f.n)}${f.copy ? " (copia shiny)" : ""}">${P.SPRITE[f.n] ? `<img class="boxi" src="${P.SPRITE[f.n]}" alt="" loading="lazy">` : ""}<span>${esc(f.n)}</span>${f.copy ? '<i class="shiny-star" title="Copia shiny">✦</i>' : ""}</button>`).join("")}</div>` }).join("")
+    return `<div class="fa-col"><div class="fa-col-h"><b class="num">${t}</b><small>pts · ${g.length}</small></div>${g.map(f => `<button type="button" class="fa-it${f.copy ? " shiny" : ""}" data-fa="${esc(f.n)}" title="Solicitar a ${esc(f.n)}${f.copy ? ` (copia shiny: ${f.cost} pts)` : ""}">${P.SPRITE[f.n] ? `<img class="boxi" src="${P.SPRITE[f.n]}" alt="" loading="lazy">` : ""}<span>${esc(f.n)}</span>${f.copy ? `<i class="shiny-star" title="Queda la copia shiny: cuesta ${f.cost} pts">✦</i>` : ""}</button>`).join("")}</div>` }).join("")
     : `<p class="hint">No hay Pokémon libres que te alcancen.</p>`
 }
 // lista de preselección: si se te acaba el tiempo, el autopick toma el primero que siga disponible
