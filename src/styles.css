@@ -1552,7 +1552,8 @@ img.shiny{filter:drop-shadow(0 0 6px #ffe68a88)}
 /* admin: con o sin conferencias */
 #fmtSeg{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 /* cintillo superior en movil: color de la conferencia 2 */
-/* cinta de arriba: roja (color de la conferencia 1) tambien en movil */
+/* cinta de arriba: color de la conferencia 2 (FireRed, rojo) en todas las pantallas */
+.ticker{background:var(--verde)}.ticker .tag{color:var(--rojo)}.ticker .dot{background:var(--rojo);box-shadow:0 0 0 0 var(--rojo)}
 
 /* ---------- draft: barra de estado, hoja inferior y punto en el navbar ---------- */
 #page-draft.has-sheet .s-body{padding-bottom:96px}
