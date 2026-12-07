@@ -2021,3 +2021,11 @@ img.boxi,img.spr,.dx-spr,.db-spr{image-rendering:pixelated}
 @media (hover:hover) and (prefers-reduced-motion:no-preference){
   .dx:hover .dx-spr,.pk:hover .spr,.pk:hover .boxi,.fa-it:hover img,.pk-it:hover img,.db td:hover .db-spr,.pr-opt:hover img.boxi,.mp:hover img.boxi{animation:pk-hop .9s ease-in-out infinite;transform-origin:50% 90%}
 }
+/* tus solicitudes pendientes (Trades) */
+#trMine{margin-bottom:40px}
+.my-req{display:grid;gap:8px}
+.mr-it{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:12px 14px;background:var(--ink-2);border:1px solid var(--line);border-left:5px solid var(--volt)}
+.mr-tx{display:grid;gap:2px;min-width:0}
+.mr-tx b{font-family:var(--f-display);font-weight:900;text-transform:uppercase;font-size:1.15rem;line-height:1.05}
+.mr-tx span{color:var(--chalk);font-size:.9rem}
+.mr-tx small{color:var(--mute);font-family:var(--f-label);text-transform:uppercase;letter-spacing:.05em;font-size:.72rem}

@@ -339,9 +339,9 @@ async function mineExtras() {
       <div class="m-card"><span class="label">Trades que te ofrecen</span>${tx.length ? tx.map(t => `<div class="q-item"><header><b>${esc(tn(t.team_a))}</b><span class="pill warn">Pendiente</span></header>
         <div class="mons">Te da: ${esc((t.give || []).join(", "))}</div><div class="mons">Pide: ${esc((t.receive || []).join(", "))}</div>
         <div class="acts"><button class="btn sm" data-acc="${t.id}">Aceptar</button><button class="btn ghost sm" data-dec="${t.id}">Rechazar</button></div></div>`).join("") : "<p>Nada por ahora.</p>"}</div>
-      <div class="m-card"><span class="label">Tus solicitudes</span>${minePend.length ? minePend.map(t => `<div class="q-item"><header><b>${t.type === "trade" ? "Trade con " + esc(tn(t.team_b)) : "Free agency"}</b><span class="pill">${t.status === "pending_player" ? "Espera al otro trainer" : "Espera al admin"}</span></header>
+      <div class="m-card"><span class="label">Tus solicitudes</span>${minePend.length ? minePend.map(t => `<div class="q-item" data-req="${t.id}"><header><b>${t.type === "trade" ? "Trade con " + esc(tn(t.team_b)) : "Free agency"}</b><span class="pill">${t.status === "pending_player" ? "Espera al otro trainer" : "Espera al admin"}</span></header>
         <div class="mons">Das: ${esc((t.give || []).join(", ") || "—")} · Recibes: ${esc((t.receive || []).join(", ") || "—")}</div>
-        ${(t.type === "trade" && t.status === "pending_player") || (t.type === "free_agent" && t.status === "pending_admin") ? `<div class="acts"><button class="btn ghost sm" data-can="${t.id}">Retirar</button></div>` : ""}</div>`).join("") : "<p>No tienes solicitudes abiertas.</p>"}
+        ${(t.type === "trade" && t.status === "pending_player") || (t.type === "free_agent" && t.status === "pending_admin") ? `<div class="acts"><button class="btn ghost sm" data-undo="${t.id}">↶ Echar para atrás</button></div>` : ""}</div>`).join("") : "<p>No tienes solicitudes abiertas.</p>"}
         ${hist.length ? `<div class="label" style="margin-top:14px">Ultimos movimientos</div>${hist.map(t => `<div class="mons" style="margin-top:6px"><span class="pill ${t.status === "approved" ? "ok" : t.status === "rejected" ? "bad" : ""}">${{ approved: "Aprobado", rejected: "Rechazado", cancelled: "Retirado" }[t.status] || t.status}</span>
           ${t.type === "escape" ? "Escape" : t.type === "trade" ? "Trade" : "FA"}: ${esc((t.receive || []).join(", ") || "—")}${(t.give || []).length ? " por " + esc(t.give.join(", ")) : ""}${t.note ? ` · <i>${esc(t.note)}</i>` : ""}</div>`).join("")}` : ""}</div>
       <div class="m-card" style="--c:var(--rojo)"><span class="label">Faints · regla de escape</span>
@@ -444,7 +444,41 @@ async function draftFetch() {
   }
 }
 // ---------- Trades: orden de waivers y free agency por columnas de puntos ----------
+
+// solicitudes propias pendientes (FA y trades): se pueden retirar mientras el comisionado no las apruebe
+function myPendingHTML() {
+  const me = myTeam(); if (!me || P.IS_ARCHIVE) return ""
+  const tn = id => P.TEAMS.find(t => t.id === id)?.n || "?"
+  const list = (P.TX || []).filter(t => t.team_a === me.id && ((t.type === "free_agent" && t.status === "pending_admin") || (t.type === "trade" && ["pending_player", "pending_admin"].includes(t.status))))
+  if (!list.length) return ""
+  return `<div class="sec-head"><div><div class="label">${list.length} ${list.length === 1 ? "solicitud pendiente" : "solicitudes pendientes"}</div><h2>Tus <em>solicitudes</em></h2></div></div>
+    <div class="my-req">${list.map(t => {
+      const fa = t.type === "free_agent", give = (t.give || []), recv = (t.receive || [])
+      const what = fa ? (recv.length ? `Fichar ${esc(recv.join(", "))}` : `Soltar ${esc(give.join(", "))}`) : `Trade con ${esc(tn(t.team_b))}`
+      const can = (fa && t.status === "pending_admin") || (!fa && t.status === "pending_player")
+      return `<div class="mr-it"><div class="mr-tx"><b>${what}</b><span>${fa ? (recv.length && give.length ? `Sueltas: ${esc(give.join(", "))}` : recv.length ? "Sin soltar a nadie" : "Sin fichar a nadie") : `Das: ${esc(give.join(", ") || "—")} · Recibes: ${esc(recv.join(", ") || "—")}`}</span>
+        <small>${t.status === "pending_player" ? "Espera al otro trainer" : "Espera al comisionado"}${t.created_at ? ` · ${esc(new Date(t.created_at).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }))}` : ""}</small></div>
+        ${can ? `<button type="button" class="btn ghost sm" data-undo="${t.id}">↶ Echar para atrás</button>` : `<span class="pill">Ya la aceptó el otro trainer</span>`}</div>`
+    }).join("")}</div>`
+}
+async function undoRequest(id) {
+  const t = (P.TX || []).find(x => x.id === id); if (!t) return
+  const fa = t.type === "free_agent"
+  const what = fa ? ((t.receive || []).length ? `fichar a ${(t.receive || []).join(", ")}` : `soltar a ${(t.give || []).join(", ")}`) : "este trade"
+  if (!confirm(`¿Echar para atrás tu solicitud para ${what}?\n\nSe cancela y el comisionado ya no la verá.`)) return
+  try {
+    await rpc("cancel_trade", { p_transaction_id: id })
+    t.status = "cancelled"; toast("Solicitud cancelada.")
+    renderMyPending(); document.querySelectorAll(`#mineLive [data-req="${id}"]`).forEach(el => el.remove())
+  } catch (e) { toast(e.message) }
+}
+function renderMyPending() {
+  const box = document.getElementById("trMine"); if (!box) return
+  const h = myPendingHTML(); box.hidden = !h; box.innerHTML = h
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-undo]"); if (b) { e.preventDefault(); undoRequest(b.dataset.undo) } })
 function renderWaivers() {
+  renderMyPending()
   const slot = document.getElementById("trNewSlot")
   if (slot) slot.innerHTML = P.ME >= 0 && !P.IS_ARCHIVE && myTeam() ? `<button type="button" class="btn sm" id="trNew">⇄ Proponer trade</button>` : ""
   const tb = document.getElementById("trNew"); if (tb) tb.onclick = () => openTrade()
