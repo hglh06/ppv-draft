@@ -12,7 +12,8 @@ const LOCAL_LOGOS = {
   "pokevmon": "pokevmon.webp", "winstoni": "winstoni.webp", "browtlans": "browtlans.webp"
 }
 // Campeones de temporadas anteriores a la base de datos
-const HOF_PAST = [[1, "Inter Di Lorenzo", "Season 1 y 3 Champ"], [2, "Mega Avinites", "Season 2 Champ"], [3, "Inter Di Lorenzo", "Season 1 y 3 Champ"]]
+// campeones de las temporadas 1 a 3 (por id del equipo: si el trainer cambia el nombre, sigue apareciendo)
+const HOF_PAST = [[1, "14e4dc3a-575b-45b0-a543-9c93a2b51eb4", "Season 1 y 3 Champ"], [2, "75d67fe2-cad0-413d-a044-869402832179", "Season 2 Champ"], [3, "14e4dc3a-575b-45b0-a543-9c93a2b51eb4", "Season 1 y 3 Champ"]]
 
 const slug = n => n.toLowerCase().replace(/\s+/g, "-")
 const hue = s => { let h = 0; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) % 360; return h }
@@ -218,8 +219,7 @@ export async function loadSeason(season, session) {
   if (!SEEDS.length && TEAMS.length) SEEDS = KEYS.flatMap(k => TEAMS.map((t, i) => [t, i]).filter(([t]) => t.c === k).slice(0, ONE ? (RULES.playoff_teams || 8) : 4).map(([, i]) => i))
 
   // ---------- salon de la fama ----------
-  const byName = n => TEAMS.findIndex(t => t.n === n)
-  const HOF = HOF_PAST.map(([s, n, lab]) => [s, byName(n), lab])
+  const HOF = HOF_PAST.map(([s, id, lab]) => [s, IDX[id] ?? -1, lab])
   ;(seasonsAll.data || []).filter(s => s.number && s.number > 3 && s.number < season.number && s.champion_team_id).forEach(s => {
     HOF.push([s.number, IDX[s.champion_team_id] ?? -1, "Campeon de los playoffs"])
   })

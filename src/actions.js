@@ -4,6 +4,7 @@ import { supabase, rpc } from "./supabase.js"
 import { renderAdmin } from "./admin.js"
 import { setupCards, renderEmporio, emporioNotice, draftSlots, slotLocked, rosterCap } from "./emporio.js"
 import { renderRules, setupRules } from "./reglas.js"
+import { loadSeason } from "./data.js"
 
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]))
 export const toast = m => { const t = document.getElementById("toast"); if (!t) return; t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3600) }
@@ -785,7 +786,7 @@ export function afterApp(ppv) {
     const rv = e.target.closest("[data-revive]"); if (rv) useRevive(rv.dataset.revive)
     if (e.target.closest("[data-editprof]")) openProfileEdit() })
   safeRun(loadMyProfileReq)
-  safeRun(mineExtras); safeRun(draftRoom); safeRun(renderPosts); safeRun(revealNote); safeRun(emporioNotice); safeRun(predCoinsNote); safeRun(predPendingCard); safeRun(draftPoll)
+  safeRun(mineExtras); safeRun(draftRoom); safeRun(renderPosts); safeRun(revealNote); safeRun(emporioNotice); safeRun(predCoinsNote); safeRun(predPendingCard); safeRun(draftPoll); safeRun(hofRecords)
   if (["#login", "#admin", "#temporadas", "#emporio", "#reglas"].includes(location.hash)) window.PPV_ROUTE?.()
 }
 
@@ -810,6 +811,44 @@ function predPendingCard() {
     <span>${n} ${n === 1 ? "serie" : "series"} por pronosticar · ${d ? `haz lock in antes del ${esc(d.toLocaleString("es-MX", { weekday: "long", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "America/Mexico_City" }))}` : "haz lock in para fijarlos"}</span></div>
     <a class="btn" href="#pronosticos">Hacer mis pronósticos</a>`
   host.prepend(sec)
+}
+
+// Hall of Fame: si la temporada actual aun no tiene series jugadas, mostrar los numeros de la ultima temporada terminada
+async function hofRecords() {
+  const host = document.getElementById("hofRecords"); if (!host) return
+  const h2 = host.closest("section")?.querySelector("h2"), lab = host.closest("section")?.querySelector(".sec-head .label")
+  if ((P.RAW_MATCHES || []).length) { if (h2) h2.innerHTML = `La temporada ${P.SEASON.number} en <em>números</em>`; return }
+  const { data: ss } = await supabase.from("seasons").select("*").lt("number", P.SEASON.number).order("number", { ascending: false })
+  const prev = (ss || []).find(x => x.status === "finished") || (ss || [])[0]; if (!prev) return
+  if (h2) h2.innerHTML = `La temporada ${prev.number} en <em>números</em>`
+  if (lab) lab.textContent = `Fase regular y playoffs · temporada ${prev.number} terminada`
+  host.innerHTML = `<div class="empty">Cargando los números de la temporada ${prev.number}…</div>`
+  const session = (await supabase.auth.getSession()).data.session
+  const Q = await loadSeason(prev, session)
+  const T = Q.TEAMS, cv = t => Q.CONF[t.c]?.v || "var(--volt)", href = t => `?t=${prev.number}#team-${slugT(t)}`
+  const sp = n => { const u = (Q.SPRITE && Q.SPRITE[n]) || sURL(n); return u ? `<img class="boxi" src="${u}" alt="" loading="lazy">` : "" }
+  const matches = Q.RAW_MATCHES || []
+  if (!matches.length) { host.innerHTML = `<div class="empty">No hay series registradas de la temporada ${prev.number}.</div>`; return }
+  const best = T.slice().sort((a, b) => b.w - a.w || b.d - a.d)[0], bestD = T.slice().sort((a, b) => b.d - a.d)[0]
+  const all = Q.PROFILES.flatMap((p, i) => p[5].map(r => [r, i]))
+  const mk = all.slice().sort((a, b) => b[0][6] - a[0][6])[0]
+  const kd = all.filter(x => x[0][6] >= 8).sort((a, b) => (b[0][6] / (b[0][7] || 1)) - (a[0][6] / (a[0][7] || 1)))[0] || mk
+  const cnt = {}; (Q.GAMES || []).forEach(g => g.forEach(gm => gm.forEach(side => side.forEach(n => { cnt[n] = (cnt[n] || 0) + 1 }))))
+  const top = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0] || ["—", 0]
+  const sweeps = matches.filter(m => m[3].length === 2).length, threes = matches.length - sweeps
+  const champ = T.findIndex(t => t.id === prev.champion_team_id)
+  const sign = v => (v > 0 ? "+" : "") + v
+  const rec = (ic, l, name, val, link, rc) => `<div class="hof-r"${rc ? ` style="--rc:${rc}"` : ""}><span class="ic">${ic}</span><span class="label">${l}</span><strong>${link ? `<a class="nm" href="${link}">${name}</a>` : name}</strong><b class="num">${val}</b></div>`
+  host.innerHTML = [
+    champ >= 0 ? rec(window.__crest(T[champ]), "Campeón", esc(T[champ].n), "🏆", href(T[champ]), cv(T[champ])) : "",
+    rec(window.__crest(best), "Mejor récord", esc(best.n), `${best.w}-${best.l}`, href(best), cv(best)),
+    rec(window.__crest(bestD), "Mejor balance de KOs", esc(bestD.n), sign(bestD.d), href(bestD), cv(bestD)),
+    mk ? rec(sp(mk[0][0]), "Más KOs", `${esc(mk[0][0])} · #${esc(T[mk[1]].ab)}`, mk[0][6], href(T[mk[1]]), cv(T[mk[1]])) : "",
+    kd ? rec(sp(kd[0][0]), "Mejor K/D (8+ KOs)", `${esc(kd[0][0])} · #${esc(T[kd[1]].ab)}`, (kd[0][6] / (kd[0][7] || 1)).toFixed(2), href(T[kd[1]]), cv(T[kd[1]])) : "",
+    rec(sp(top[0]), "Pokémon más usado", esc(top[0]), `${top[1]} juegos`, ""),
+    rec('<span class="crest" style="--sz:52px;--h1:hsl(45 90% 55%);--h2:hsl(35 90% 40%)">2-0</span>', "Series 2-0", "Ganadas sin perder un juego", sweeps, ""),
+    rec('<span class="crest" style="--sz:52px;--h1:hsl(200 80% 55%);--h2:hsl(220 80% 40%)">3</span>', "Series a 3 juegos", "Las más peleadas", threes, "")
+  ].join("")
 }
 // ---------------- encuesta: mejor y peor draft ----------------
 // Un voto por equipo desde el Panel del trainer; nadie ve el avance. Los resultados se publican
