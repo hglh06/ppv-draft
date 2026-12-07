@@ -785,10 +785,32 @@ export function afterApp(ppv) {
     const rv = e.target.closest("[data-revive]"); if (rv) useRevive(rv.dataset.revive)
     if (e.target.closest("[data-editprof]")) openProfileEdit() })
   safeRun(loadMyProfileReq)
-  safeRun(mineExtras); safeRun(draftRoom); safeRun(renderPosts); safeRun(revealNote); safeRun(emporioNotice); safeRun(predCoinsNote); safeRun(draftPoll)
+  safeRun(mineExtras); safeRun(draftRoom); safeRun(renderPosts); safeRun(revealNote); safeRun(emporioNotice); safeRun(predCoinsNote); safeRun(predPendingCard); safeRun(draftPoll)
   if (["#login", "#admin", "#temporadas", "#emporio", "#reglas"].includes(location.hash)) window.PPV_ROUTE?.()
 }
 
+
+// Panel del trainer: aviso de pronosticos pendientes (semana revelada, sin lock in y antes del jueves)
+function predPendingCard() {
+  document.getElementById("minePred")?.remove()
+  if (P.IS_ARCHIVE || !P.USER || !(can("predictions.play") || can("all"))) return
+  const host = document.querySelector("#page-mi-equipo .s-body"); if (!host) return
+  const now = new Date()
+  const weeks = [...new Set(P.PENDING.map(p => p.w))].sort((a, b) => a - b).filter(w => {
+    if (P.PRED_LOCKS && P.PRED_LOCKS[w]) return false
+    const d = P.predDeadline ? P.predDeadline(w) : null
+    if (d && d <= now) return false
+    return P.PENDING.some(p => p.w === w && !(P.ME >= 0 && (p.a === P.ME || p.b === P.ME)))
+  })
+  if (!weeks.length) return
+  const w = weeks[0], d = P.predDeadline ? P.predDeadline(w) : null
+  const n = P.PENDING.filter(p => p.w === w && !(P.ME >= 0 && (p.a === P.ME || p.b === P.ME))).length
+  const sec = document.createElement("section"); sec.id = "minePred"; sec.className = "pend-task"
+  sec.innerHTML = `<div class="pt-ic">🔮</div><div class="pt-tx"><span class="label">Pendiente</span><b>Pronósticos de la semana ${w}</b>
+    <span>${n} ${n === 1 ? "serie" : "series"} por pronosticar · ${d ? `haz lock in antes del ${esc(d.toLocaleString("es-MX", { weekday: "long", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "America/Mexico_City" }))}` : "haz lock in para fijarlos"}</span></div>
+    <a class="btn" href="#pronosticos">Hacer mis pronósticos</a>`
+  host.prepend(sec)
+}
 // ---------------- encuesta: mejor y peor draft ----------------
 // Un voto por equipo desde el Panel del trainer; nadie ve el avance. Los resultados se publican
 // en Draft cuando votaron todos los equipos (o si el comisionado la cierra antes).

@@ -1573,10 +1573,13 @@ const prDeadline=w=>PPV.predDeadline?PPV.predDeadline(w):null;
 const prClosed=w=>{const d=prDeadline(w);return !!d&&d<=new Date();};
 const prEditable=w=>canPick()&&!prLocked(w)&&!prClosed(w);
 const prFmt=d=>d.toLocaleString("es-MX",{weekday:"long",day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZone:"America/Mexico_City"});
-function prOpen(p){const ed=prEditable(p.w),pk=ed?PDRAFT[p.id]:MYPICK[p.id],dis=ed?"":"disabled";
+const prOwn=p=>ME!=null&&ME>=0&&(p.a===ME||p.b===ME);
+function prOpen(p){if(prOwn(p)){const opt=ti=>{const t=TEAMS[ti];return `<button type="button" class="pr-opt" disabled style="--c:${CONF[t.c].v}">${crest(t)}<span class="full">${esc(t.n)}</span><span class="short">#${t.ab}</span></button>`;};
+    return `<article class="pr own" title="No puedes pronosticar tu propia serie">${opt(p.a)}<span class="pr-vs">🔒</span>${opt(p.b)}<span class="pr-own-tag">Tu serie · bloqueada</span></article>`;}
+  const ed=prEditable(p.w),pk=ed?PDRAFT[p.id]:MYPICK[p.id],dis=ed?"":"disabled";
   const opt=(s,ti)=>{const t=TEAMS[ti];return `<button type="button" class="pr-opt ${pk===s?"on":""}" data-pid="${p.id}" data-ps="${s}" aria-pressed="${pk===s}" style="--c:${CONF[t.c].v}" ${dis}>${crest(t)}<span class="full">${esc(t.n)}</span><span class="short">#${t.ab}</span></button>`;};
   return `<article class="pr ${!ed&&prLocked(p.w)?"locked":""}">${opt("a",p.a)}<span class="pr-vs">${!ed&&prLocked(p.w)?"🔒":"VS"}</span>${opt("b",p.b)}</article>`;}
-function prLockBar(w,open){if(!open.length||!PPV.USER||PPV.IS_ARCHIVE)return "";const d=prDeadline(w);
+function prLockBar(w,open){open=open.filter(p=>!prOwn(p));if(!open.length||!PPV.USER||PPV.IS_ARCHIVE)return "";const d=prDeadline(w);
   if(prLocked(w)){const l=PPV.PRED_LOCKS[w];return `<div class="pr-lock done"><span class="pr-lk-ic">🔒</span><div><b>Lock in hecho</b><span>${l.picks} ${l.picks===1?"pronóstico fijado":"pronósticos fijados"}${l.locked_at?` · ${esc(prFmt(new Date(l.locked_at)))}`:""}</span></div></div>`;}
   if(prClosed(w))return `<div class="pr-lock closed"><span class="pr-lk-ic">⏱</span><div><b>Pronósticos cerrados</b><span>Cerraron el ${esc(prFmt(d))} y no hiciste lock in esta semana.</span></div></div>`;
   if(!canPick())return "";
@@ -1610,7 +1613,7 @@ function renderPickTable(){const {ms,rows,lab:tabLab}=pickRows();
 document.getElementById("prWeeks").innerHTML=Array.from({length:WEEKS},(_,i)=>`<button type="button" data-w="${i+1}"><small>Semana</small>${i+1}</button>`).join("");
 document.getElementById("prWeeks").addEventListener("click",e=>{const b=e.target.closest("button[data-w]");if(!b)return;prWeek=+b.dataset.w;renderPicks();});
 document.getElementById("prBody").addEventListener("click",async e=>{
-  if(e.target.closest("#prLock")){const w=prWeek,open=PPV.PENDING.filter(p=>p.w===w),picks=open.filter(p=>PDRAFT[p.id]).map(p=>({match:p.id,pick:PDRAFT[p.id]}));
+  if(e.target.closest("#prLock")){const w=prWeek,open=PPV.PENDING.filter(p=>p.w===w&&!prOwn(p)),picks=open.filter(p=>PDRAFT[p.id]).map(p=>({match:p.id,pick:PDRAFT[p.id]}));
     if(!picks.length||!prEditable(w))return;
     if(!confirm(`¿Hacer lock in de tus ${picks.length} pronósticos de la semana ${w}?\n\nYa no los podrás cambiar.${picks.length<open.length?`\n(Dejaste ${open.length-picks.length} serie(s) sin pronóstico.)`:""}`))return;
     const b=e.target.closest("#prLock");b.disabled=true;
@@ -1618,7 +1621,7 @@ document.getElementById("prBody").addEventListener("click",async e=>{
     catch(err){b.disabled=false;toastMsg(err.message||"No se pudo hacer el lock in.");}
     return;}
   const o=e.target.closest("[data-pid]");if(!o)return;
-  const id=o.dataset.pid,p=PPV.PENDING.find(x=>x.id===id);if(!p||!prEditable(p.w))return;
+  const id=o.dataset.pid,p=PPV.PENDING.find(x=>x.id===id);if(!p||prOwn(p)||!prEditable(p.w))return;
   if(PDRAFT[id]===o.dataset.ps)delete PDRAFT[id];else PDRAFT[id]=o.dataset.ps;pdSave();renderPicks();
   const nb=document.querySelector(`#prBody [data-pid="${id}"][data-ps="${o.dataset.ps}"]`);if(nb)nb.focus();});
 safe(()=>renderPicks(),"renderPicks");
