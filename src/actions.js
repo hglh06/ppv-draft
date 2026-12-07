@@ -195,9 +195,11 @@ function pendingCard(p) {
   const ok = !P.IS_ARCHIVE && (can("results.approve") || ((p.a === P.ME || p.b === P.ME) && can("team.play")))
   const when = p.at ? new Date(p.at).toLocaleString("es-MX", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "Por jugar"
   return `<article class="mc pend ${p.a === P.ME || p.b === P.ME ? "mine" : ""}" style="--c:${P.CONF[p.c].v}">
-    <div class="side">${window.__crest(A)}<a class="nm" href="#team-${slugT(A)}"><span class="full">${esc(A.n)}</span><span class="short">#${esc(A.ab)}</span></a></div>
-    <div class="side">${window.__crest(B)}<a class="nm" href="#team-${slugT(B)}"><span class="full">${esc(B.n)}</span><span class="short">#${esc(B.ab)}</span></a></div>
-    <div class="pend-row"><span class="label">${esc(when)}</span>${sheetBtn(p)}${p.reported ? `<span class="pill warn">Reporte en revision</span>` : ok ? `<button type="button" class="btn sm" data-report="${p.id}" title="Lo da de alta el ganador">Reportar victoria</button>` : ""}</div></article>`
+    <div class="sides">
+      <div class="side">${window.__crest(A)}<a class="nm" href="#team-${slugT(A)}"><span class="full">${esc(A.n)}</span><span class="short">#${esc(A.ab)}</span></a></div>
+      <div class="side">${window.__crest(B)}<a class="nm" href="#team-${slugT(B)}"><span class="full">${esc(B.n)}</span><span class="short">#${esc(B.ab)}</span></a></div>
+    </div>
+    <div class="meta"><span class="label">${esc(when)}</span>${sheetBtn(p)}${p.reported ? `<span class="pill warn">Reporte en revisión</span>` : ok ? `<button type="button" class="btn sm" data-report="${p.id}" title="Lo da de alta el ganador">Reportar victoria</button>` : ""}</div></article>`
 }
 const slugT = t => t.n.toLowerCase().replace(/\s+/g, "-")
 
@@ -209,21 +211,23 @@ function openReport(matchId) {
     const tid = team(ti).id, rests = P.RULES.rest_enabled ? (P.RESTS || []).filter(x => x.team_id === tid && x.resting) : []
     const off = n => rests.some(x => x.pokemon_name === n)
     return `<div class="rp-side" style="--c:${P.CONF[team(ti).c].v}"><h4>${esc(team(ti).n)}</h4>
-      <table class="rp-tbl"><thead><tr><th>Pokemon</th>${Array.from({ length: BO }, (_, g) => `<th colspan="3">Juego ${g + 1}</th>`).join("")}</tr>
-      <tr><th></th>${Array.from({ length: BO }, () => `<th title="Jugo">✓</th><th title="KOs">K</th><th title="Faints">D</th>`).join("")}</tr></thead>
+      <div class="rp-scroll"><table class="rp-tbl"><thead><tr><th>Pokemon</th>${Array.from({ length: BO }, (_, g) => `<th colspan="3" class="g0">Juego ${g + 1}</th>`).join("")}</tr>
+      <tr><th></th>${Array.from({ length: BO }, () => `<th class="g0" title="Jugó">✓</th><th title="KOs">K</th><th title="Cayó">D</th>`).join("")}</tr></thead>
       <tbody>${mons.map(n => { const d = off(n) ? " disabled" : ""; return `<tr${d ? ' class="resting" title="Esta descansando: no puede jugar esta serie"' : ""}><td>${esc(n)}${d ? ' <span class="pill warn">Descansa</span>' : ""}</td>${Array.from({ length: BO }, (_, g) =>
-        `<td><input type="checkbox" data-s="${key}" data-n="${esc(n)}" data-g="${g}" data-f="in"${d}></td><td><input type="number" min="0" max="6" value="0" data-s="${key}" data-n="${esc(n)}" data-g="${g}" data-f="k"${d}></td><td><input type="number" min="0" max="1" value="0" data-s="${key}" data-n="${esc(n)}" data-g="${g}" data-f="d"${d}></td>`).join("")}</tr>` }).join("")}</tbody></table></div>`
+        `<td class="g0"><input type="checkbox" data-s="${key}" data-n="${esc(n)}" data-g="${g}" data-f="in"${d}></td><td><input type="number" min="0" max="6" value="0" data-s="${key}" data-n="${esc(n)}" data-g="${g}" data-f="k"${d}></td><td><input type="number" min="0" max="1" value="0" data-s="${key}" data-n="${esc(n)}" data-g="${g}" data-f="d"${d}></td>`).join("")}</tr>` }).join("")}</tbody></table></div></div>`
   }
   const m = modal(`<div class="label">Semana ${p.w} · Reportar serie</div><h2>${esc(A.n)} vs ${esc(B.n)}</h2>
     <div class="rp-grid">
-      <div class="card-a"><h3>Juegos</h3><div class="fgrid">${Array.from({ length: BO }, (_, g) => `
-        <label class="fld"><span>Ganador juego ${g + 1}</span><select data-gw="${g}"><option value="">${g < 2 ? "Elige" : "No se jugo"}</option><option value="teamA">${esc(A.n)}</option><option value="teamB">${esc(B.n)}</option></select></label>
-        <label class="fld"><span>Replay juego ${g + 1}</span><input type="url" data-gr="${g}" placeholder="https://youtu.be/..."></label>`).join("")}</div></div>
+      <div class="card-a"><h3>Juegos</h3><div class="rp-games">${Array.from({ length: BO }, (_, g) => `
+        <div class="rp-game"><b class="rp-gn">Juego ${g + 1}</b>
+        <label class="fld"><span>Ganador</span><select data-gw="${g}"><option value="">${g < Math.ceil(BO / 2) ? "Elige" : "No se jugó"}</option><option value="teamA">${esc(A.n)}</option><option value="teamB">${esc(B.n)}</option></select></label>
+        <label class="fld"><span>Replay</span><input type="url" data-gr="${g}" placeholder="https://youtu.be/..."></label></div>`).join("")}</div></div>
       ${sideTbl(p.a, "a")}${sideTbl(p.b, "b")}
       <p class="hint" style="color:var(--mute)">La victoria la da de alta el ganador. Marca ✓ en cada juego en que salio el Pokemon y anota sus KOs (K) y si cayo (D). Los faints cuentan para la regla de escape${P.RULES.faint_limit ? ` (limite: ${P.RULES.faint_limit})` : ""}.${P.RULES.rest_enabled ? " Los games y faints tambien cuentan para el descanso; los que estan descansando no pueden jugar." : ""}</p>
       <div class="acts"><button class="btn" id="rpSend">Enviar reporte</button><span id="rpMsg"></span></div>
     </div>`, P.CONF[A.c].v)
   const el = m.el
+  el.classList.add("rp-panel")
   el.querySelectorAll('input[data-f="k"],input[data-f="d"]').forEach(i => i.addEventListener("input", () => {
     const c = el.querySelector(`input[data-f="in"][data-s="${i.dataset.s}"][data-n="${CSS.escape(i.dataset.n)}"][data-g="${i.dataset.g}"]`)
     if (c && +i.value > 0) c.checked = true

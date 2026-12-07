@@ -1924,3 +1924,31 @@ table.db.dbt{width:100%;min-width:0;table-layout:fixed}
 .wk-hidden h3{font-family:var(--f-display);font-weight:900;font-size:2.4rem;text-transform:uppercase;margin:6px 0}
 .wk-hidden p{color:var(--mute);margin:0}
 #weeks button.hid{opacity:.55;border-style:dashed}
+/* tarjeta de serie por jugar: mismo formato que las jugadas */
+.mc.pend .side{grid-template-columns:40px minmax(0,1fr)}
+.mc.pend .meta{width:164px;min-width:164px;gap:8px;padding:10px 12px}
+.mc.pend .meta .btn{width:100%;justify-content:center;text-align:center;white-space:nowrap;padding-left:8px;padding-right:8px}
+.mc.pend .meta .pill{text-align:center}
+@media (max-width:440px){.mc.pend .meta{width:auto;min-width:0;grid-auto-flow:row;grid-template-columns:auto 1fr 1fr;justify-items:stretch;align-items:center}.mc.pend .meta .label{text-align:left}}
+/* reporte de serie */
+.drawer .panel.rp-panel{width:min(880px,100%)}
+.drawer .panel>*{min-width:0}
+.rp-panel h2{overflow-wrap:anywhere}
+.rp-games{display:grid;gap:12px}
+.rp-game{display:grid;grid-template-columns:80px minmax(0,1fr) minmax(0,1.4fr);gap:12px;align-items:end}
+.rp-game .rp-gn{font-family:var(--f-display);font-weight:900;text-transform:uppercase;font-size:1.1rem;padding-bottom:12px}
+.rp-game .fld select,.rp-game .fld input{width:100%;min-width:0}
+.rp-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.rp-tbl{min-width:560px}
+.rp-tbl .g0{border-left:1px solid #2a2a30}
+.rp-tbl td:first-child,.rp-tbl th:first-child{position:sticky;left:0;background:var(--ink-2);z-index:1;white-space:nowrap;padding-right:10px}
+.rp-tbl input[type=number]{width:42px}
+.rp-tbl input[type=checkbox]{width:18px;height:18px}
+.rp-panel .acts{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+@media (max-width:620px){.rp-game{grid-template-columns:1fr 1fr;gap:8px}.rp-game .rp-gn{grid-column:1/-1;padding:0}.rp-game .fld:last-child{grid-column:1/-1}.rp-side{padding:10px}}
+.mc.pend .meta{width:184px;min-width:184px}
+.mc.pend .meta .btn{white-space:normal;line-height:1.15;letter-spacing:.06em}
+.rp-grid>*{min-width:0}
+.rp-panel .card-a{padding:16px}
+@media (max-width:620px){.rp-game{grid-template-columns:1fr}.rp-game .fld:last-child{grid-column:auto}}
+@media (max-width:440px){.mc.pend .meta{width:auto;min-width:0;grid-auto-flow:row;grid-template-columns:1fr 1fr;gap:8px}.mc.pend .meta .label{grid-column:1/-1;text-align:left}.mc.pend .meta .btn{font-size:.72rem}}
