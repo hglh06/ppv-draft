@@ -2030,5 +2030,6 @@ img.boxi,img.spr,.dx-spr,.db-spr{image-rendering:pixelated}
 .mr-tx span{color:var(--chalk);font-size:.9rem}
 .mr-tx small{color:var(--mute);font-family:var(--f-label);text-transform:uppercase;letter-spacing:.05em;font-size:.72rem}
 /* sprite animado: sin el saltito (ya se mueve solo) */
-img.anim-on{animation:none !important;image-rendering:pixelated}
+img.anim-on{animation:none !important;visibility:hidden}
+.anim-ov{position:absolute;z-index:60;pointer-events:none;image-rendering:pixelated;max-width:none;filter:drop-shadow(0 6px 8px #0009)}
 img[data-anim-on]:not(.anim-none){animation:none !important}

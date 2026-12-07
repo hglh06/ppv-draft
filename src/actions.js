@@ -1001,25 +1001,28 @@ function safeRun(f) { Promise.resolve().then(f).catch(e => console.warn("[PPV]",
 // Usa los GIF animados de Black/White (PokeAPI) recortados igual que el sprite fijo; si no existe, se queda el saltito.
 const ANIM_BASE = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/animated/"
 const ANIM_HOST = ".dx,.pk,.fa-it,.pk-it,.db td,.pr-opt,.mp,.dq-it,.mv-row,.sc-row"
-const TRANSP = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
 let ANIM = null, animLoading = null
 const animMeta = () => ANIM ? Promise.resolve(ANIM) : (animLoading ||= fetch("/anim.json").then(r => r.ok ? r.json() : {}).catch(() => ({})).then(j => (ANIM = j)))
+// la animacion se dibuja encima del sprite, al mismo tamaño y completa (puede salirse del cuadro: no se recorta)
 function animStart(img) {
   if (!img || img.dataset.animOn) return
   const src = img.getAttribute("src") || "", m = src.match(/\/sprites\/([^/?#]+)\.png/); if (!m) return
   img.dataset.animOn = "1"
   animMeta().then(meta => {
     const d = meta[decodeURIComponent(m[1])]; if (!d || !img.dataset.animOn) { if (!d) img.classList.add("anim-none"); return }
-    const [file, W, H, x, y, S] = d, url = ANIM_BASE + file + ".gif", pre = new Image()
+    const [file, W, H, fx, fy, fw, fh] = d, url = ANIM_BASE + file + ".gif", pre = new Image()
     pre.onload = () => {
       if (!img.dataset.animOn) return
       const r = img.getBoundingClientRect(), box = Math.min(r.width, r.height); if (!box) return
-      const k = box / S
-      img.dataset.staticSrc = src
-      img.style.backgroundImage = `url("${url}")`; img.style.backgroundRepeat = "no-repeat"
-      img.style.backgroundSize = `${W * k}px ${H * k}px`
-      img.style.backgroundPosition = `${(r.width - box) / 2 - x * k}px ${(r.height - box) / 2 - y * k}px`
-      img.classList.add("anim-on"); img.src = TRANSP
+      // el sprite fijo es un cuadro de lado S con el Pokemon centrado (abajo si es mas ancho que alto)
+      const S = Math.max(fw, fh) + 2, k = box / S
+      const ox = Math.floor((S - fw) / 2), oy = fh < fw ? S - fh - 1 : Math.floor((S - fh) / 2)
+      const left = r.left + (r.width - box) / 2 + (ox - fx) * k, top = r.top + (r.height - box) / 2 + (oy - fy) * k
+      const ov = document.createElement("img")
+      ov.className = "anim-ov"; ov.alt = ""; ov.src = url
+      ov.style.cssText = `left:${left + scrollX}px;top:${top + scrollY}px;width:${W * k}px;height:${H * k}px`
+      document.body.appendChild(ov); img._animOv = ov
+      img.classList.add("anim-on")
     }
     pre.src = url
   })
@@ -1027,10 +1030,10 @@ function animStart(img) {
 function animStop(img) {
   if (!img || !img.dataset.animOn) return
   delete img.dataset.animOn
-  if (img.dataset.staticSrc) { img.src = img.dataset.staticSrc; delete img.dataset.staticSrc }
-  img.style.backgroundImage = img.style.backgroundSize = img.style.backgroundPosition = img.style.backgroundRepeat = ""
+  img._animOv?.remove(); img._animOv = null
   img.classList.remove("anim-on")
 }
+addEventListener("scroll", () => document.querySelectorAll("img[data-anim-on]").forEach(animStop), { passive: true })
 if (window.matchMedia && matchMedia("(hover:hover)").matches) {
   document.addEventListener("mouseover", e => {
     const host = e.target.closest?.(ANIM_HOST); if (!host || host.contains(e.relatedTarget)) return
