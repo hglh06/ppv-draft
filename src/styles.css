@@ -2015,3 +2015,8 @@ img.boxi,img.spr,.dx-spr,.db-spr{image-rendering:pixelated}
 .pr.own{position:relative;opacity:.55}
 .pr.own .pr-opt{cursor:not-allowed}
 .pr-own-tag{position:absolute;right:8px;top:-9px;font-family:var(--f-label);font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;background:var(--ink-3);border:1px solid var(--line);padding:1px 6px;color:var(--mute)}
+/* animacion al pasar el cursor sobre un Pokemon (Pokedex, equipos, draft, free agency) */
+@keyframes pk-hop{0%,100%{transform:translateY(0) rotate(0) scale(1)}20%{transform:translateY(-7px) rotate(-5deg) scale(1.04)}40%{transform:translateY(0) rotate(0) scale(1)}60%{transform:translateY(-4px) rotate(4deg) scale(1.02)}80%{transform:translateY(0) rotate(0) scale(1)}}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+  .dx:hover .dx-spr,.pk:hover .spr,.pk:hover .boxi,.fa-it:hover img,.pk-it:hover img,.db td:hover .db-spr,.pr-opt:hover img.boxi,.mp:hover img.boxi{animation:pk-hop .9s ease-in-out infinite;transform-origin:50% 90%}
+}

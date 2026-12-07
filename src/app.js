@@ -60,6 +60,8 @@ const TIPS={
 };
 /* proximo evento de la liga (cuenta regresiva en Home y en el ticker): editar nombre y fecha */
 const NEXT_EVENT=PPV.NEXT_EVENT||{label:SEASON_LABEL,at:null};
+const QDONE=["playoffs","finished"].includes(PPV.SEASON&&PPV.SEASON.status);
+const qLab=(t,long)=>!PPV.HAS_GAMES&&!QDONE?"Por jugar":QDONE?(t.q?(long?"Clasificado a playoffs":"Playoffs"):"Eliminado"):(t.q?"Zona de playoffs":"Fuera de playoffs");
 const MES=["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
 const fmtEvent=()=>{if(!NEXT_EVENT.at)return "Fecha por anunciar";const d=new Date(NEXT_EVENT.at);return `${d.getDate()} ${MES[d.getMonth()]} · ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")} hrs`;};
 const tipEl=document.createElement("div");tipEl.className="tipbox";tipEl.hidden=true;tipEl.setAttribute("role","tooltip");document.body.appendChild(tipEl);
@@ -170,7 +172,7 @@ function srow(t,cut){
    <td class="${t.d>0?"up":""}">${sign(t.d)}</td>
    <td><span class="wp" aria-hidden="true"><i style="width:${pct}%"></i></span><span class="wpn">${pct}%</span></td>
    <td class="pts">${t.pts}</td>
-   <td>${t.q?'<span class="chip q"><i>Playoffs</i></span>':'<span class="chip x"><i>'+(PPV.HAS_GAMES?'Eliminado':'Por jugar')+'</i></span>'}</td></tr>`;
+   <td><span class="chip ${t.q?"q":"x"}"><i>${qLab(t)}</i></span></td></tr>`;
 }
 function renderStandings(){
   const box=document.getElementById("stables");box.classList.toggle("two",sView==="conf"&&CKEYS.length>1);
@@ -425,7 +427,7 @@ function renderProfile(ti){
       <a class="back" href="#teams">← Teams</a>
       <div class="p-id">${crest(t)}
         <div>
-          <div class="chips">${ti===ME?'<span class="chip me"><i>Tu equipo</i></span>':""}<span class="chip cf" style="--cc:${C}"><i>${CONF[t.c].name} · #${t.rank}</i></span>${t.q?`<span class="chip q"><i>Clasificado a playoffs</i></span>`:`<span class="chip x"><i>${PPV.HAS_GAMES?"Eliminado":"Por jugar"}</i></span>`}</div>
+          <div class="chips">${ti===ME?'<span class="chip me"><i>Tu equipo</i></span>':""}<span class="chip cf" style="--cc:${C}"><i>${CONF[t.c].name} · #${t.rank}</i></span><span class="chip ${t.q?"q":"x"}"><i>${qLab(t,true)}</i></span></div>
           <h1>${esc(t.n)}<small class="p-ab">#${t.ab}</small></h1>
           <div class="p-coach"><span class="label">Trainer</span><strong>${esc(coach)}</strong>${title&&title!=="-"?`<span class="p-title">“${esc(title)}”</span>`:""}</div>
           <div class="p-cid"><span class="label">Champions ID</span>${CHAMPIONS_ID[ti]?`<code class="cid num">${fmtCid(CHAMPIONS_ID[ti])}</code><button type="button" class="cid-copy" data-cid="${CHAMPIONS_ID[ti]}">Copiar</button>`:`<span class="cid none">Por registrar</span>`}</div>
@@ -839,7 +841,8 @@ safe(()=>renderMoves(),"renderMoves");
 
 /* ---------- compartir perfil: imagen para Instagram (historia 1080x1920 o post 1080x1350) ---------- */
 const SHARE_URL="ppvdraftleague.com"; // direccion que aparece en la imagen y en el texto al compartir
-const loadImg=(src,cors)=>new Promise(res=>{if(!src)return res(null);const i=new Image();if(cors)i.crossOrigin="anonymous";i.onload=()=>res(i);i.onerror=()=>res(null);i.src=src;});
+const loadImg=(src,cors)=>new Promise(res=>{if(!src)return res(null);let cross=false;try{const u=new URL(src,location.href);cross=/^https?:$/.test(u.protocol)&&u.origin!==location.origin;}catch(e){}
+  const go=(s,retry)=>{const i=new Image();if(cors||cross)i.crossOrigin="anonymous";i.onload=()=>res(i);i.onerror=()=>retry?go(s+(s.includes("?")?"&":"?")+"cors=1",false):res(null);i.src=s;};go(src,cross);});
 const cssVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 function wrapLines(x,text,maxW){const words=text.split(" "),lines=[];let cur="";words.forEach(w=>{const t=cur?cur+" "+w:w;if(x.measureText(t).width>maxW&&cur){lines.push(cur);cur=w;}else cur=t;});if(cur)lines.push(cur);return lines;}
 function chip(x,cx,y,h,text,bg,fg,stroke){x.font=`700 ${Math.round(h*.5)}px "Barlow Condensed", sans-serif`;const w=x.measureText(text).width+h*.9,sk=h*.22;
@@ -884,7 +887,7 @@ async function makeShareImage(ti,fmt){
   lines.forEach(l=>{x.fillText(l,W/2,y);y+=fs*.92;});
   // etiquetas
   const ch=story?58:50;y+=story?10:0;
-  const labels=[["#"+t.ab,null,CH,CH+"88"],[CONF[t.c].name.toUpperCase()+" #"+t.rank,C,"#16161a",null],[t.q?"PLAYOFFS":"ELIMINADO",t.q?VO:"#2a2a30",t.q?"#16161a":MU,null]];
+  const labels=[["#"+t.ab,null,CH,CH+"88"],[CONF[t.c].name.toUpperCase()+" #"+t.rank,C,"#16161a",null],[qLab(t,false).toUpperCase(),t.q&&(PPV.HAS_GAMES||QDONE)?VO:"#2a2a30",t.q&&(PPV.HAS_GAMES||QDONE)?"#16161a":MU,null]];
   x.font=`700 ${Math.round(ch*.5)}px "Barlow Condensed", sans-serif`;
   const tw=labels.reduce((s,l)=>s+x.measureText(l[0]).width+ch*.9+16,-16);let cx=(W-tw)/2;
   labels.forEach(l=>{cx+=chip(x,cx,y,ch,l[0],l[1],l[2],l[3])+16;});
@@ -1288,17 +1291,21 @@ async function drawConfs(fmt,view){
   const f=await shareFrame(fmt,one?confHex(confs[0]):(cssVar("--volt")||"#FFB62E"),one?CONF[confs[0]].name.toUpperCase():"CONFERENCIAS");const {x,W,story,P}=f;let y=f.y0;
   const imgs=await Promise.all(TEAMS.map(teamImg));
   txt(x,one?`CONFERENCIA · ${by(confs[0]).length} EQUIPOS`:`${TEAMS.length} EQUIPOS · DOS CONFERENCIAS`,`700 ${story?32:26}px ${FL}`,P.VO,"center",W/2,y);y+=story?36:22;
-  const L=80,R=W-80,gap=story?14:10,hh=story?60:44,sep=story?30:20,rows=3;
-  const avail=f.y1-y-(confs.length-1)*sep,ch=Math.floor((avail/confs.length-hh-gap*rows)/rows),cw=(R-L-2*gap)/3;
-  confs.forEach(c=>{const C=confHex(c);
+  // 2 columnas: caben todos los equipos de cada conferencia (antes 3x3 = maximo 9)
+  const L=80,R=W-80,gap=story?12:8,hh=story?60:44,sep=story?30:20,cw=(R-L-gap)/2;
+  const rowsOf=c=>Math.ceil(by(c).length/2),totRows=confs.reduce((s,c)=>s+rowsOf(c),0);
+  const avail=f.y1-y-confs.length*(hh+gap)-(confs.length-1)*sep,ch=Math.min(story?150:120,Math.floor((avail-gap*(totRows-confs.length))/Math.max(1,totRows)));
+  confs.forEach(c=>{const C=confHex(c),rows=rowsOf(c);
     x.fillStyle=C;x.fillRect(L,y,R-L,hh);txt(x,CONF[c].name.toUpperCase(),`900 ${story?40:32}px ${FD}`,"#16161a","left",L+20,y+hh*.72);
     txt(x,`${by(c).length} EQUIPOS`,`700 ${story?24:20}px ${FL}`,"#16161a","right",R-20,y+hh*.68);y+=hh+gap;
-    by(c).slice().sort((a,b)=>a.rank-b.rank).forEach((t,k)=>{const cx=L+(k%3)*(cw+gap),cy=y+Math.floor(k/3)*(ch+gap),ls=Math.min(ch*.5,cw*.45);
-      x.fillStyle=P.INK3;x.fillRect(cx,cy,cw,ch);x.fillStyle=C;x.fillRect(cx,cy,cw,5);
-      fit(x,imgs[TEAMS.indexOf(t)],cx+cw/2,cy+12+ls/2,ls);
-      txt(x,"#"+t.rank,`900 ${story?30:22}px ${FD}`,t.q?C:P.MU,"left",cx+12,cy+(story?40:30));
-      let fz=Math.round(ch*.15);const N=t.n.toUpperCase();x.font=`800 ${fz}px ${FD}`;while(fz>ch*.1&&x.measureText(N).width>cw-20){fz--;x.font=`800 ${fz}px ${FD}`;}const nf=`800 ${fz}px ${FD}`;txt(x,ell(x,N,cw-20),nf,P.CH,"center",cx+cw/2,cy+12+ls+ch*.19);
-      txt(x,"#"+t.ab,`700 ${Math.round(ch*.1)}px ${FL}`,P.MU,"center",cx+cw/2,cy+12+ls+ch*.19+ch*.13);});
+    by(c).slice().sort((a,b)=>a.rank-b.rank).forEach((t,k)=>{const cx=L+(k%2)*(cw+gap),cy=y+Math.floor(k/2)*(ch+gap),ls=ch-14;
+      x.fillStyle=P.INK3;x.fillRect(cx,cy,cw,ch);x.fillStyle=C;x.fillRect(cx,cy,5,ch);
+      fit(x,imgs[TEAMS.indexOf(t)],cx+14+ls/2,cy+ch/2,ls);
+      const tx=cx+24+ls+10,mw=cw-(tx-cx)-14;
+      txt(x,"#"+t.rank,`900 ${Math.round(ch*.24)}px ${FD}`,t.q?C:P.MU,"right",cx+cw-14,cy+ch*.36);
+      let fz=Math.round(ch*.26);const N=t.n.toUpperCase();x.font=`800 ${fz}px ${FD}`;while(fz>ch*.15&&x.measureText(N).width>mw-ch*.5){fz--;x.font=`800 ${fz}px ${FD}`;}
+      const nf=`800 ${fz}px ${FD}`;x.font=nf;txt(x,ell(x,N,mw-ch*.45),nf,P.CH,"left",tx,cy+ch*.52);
+      txt(x,"#"+t.ab+(PROFILES[TEAMS.indexOf(t)]?.[0]?" · "+String(PROFILES[TEAMS.indexOf(t)][0]).toUpperCase():""),`700 ${Math.round(ch*.14)}px ${FL}`,P.MU,"left",tx,cy+ch*.78);});
     y+=rows*(ch+gap)-gap+sep;});
   return f.cv;
 }
@@ -1308,7 +1315,7 @@ async function drawMarket(fmt){
   const {trades,fas}=TX(),all=[...trades.map(t=>({tr:t})),...fas.map(t=>({fa:t}))];
   const f=await shareFrame(fmt,cssVar("--volt")||"#FFB62E","MERCADO");const {x,W,story,P}=f;let y=f.y0;
   const imgs=await Promise.all(TEAMS.map(teamImg));
-  txt(x,`${trades.length} TRADES · ${fas.length} EQUIPOS EN FREE AGENCY`,`700 ${story?32:26}px ${FL}`,P.VO,"center",W/2,y);y+=story?30:20;
+  txt(x,`${trades.length} TRADES · ${fas.length} MOVIMIENTOS DE FREE AGENCY`,`700 ${story?32:26}px ${FL}`,P.VO,"center",W/2,y);y+=story?30:20;
   const rh=story?108:84,L=80,R=W-80,room=Math.floor((f.y1-y-(story?50:40))/rh),list=all.slice(0,room),ls=rh-(story?40:30);
   const ab=i=>"#"+TEAMS[i].ab,join=a=>a.join(", ");
   list.forEach((e,k)=>{const cy=y+rh/2;x.fillStyle=k%2?P.INK2:P.INK3;x.fillRect(L,y,R-L,rh);
@@ -1333,7 +1340,7 @@ const homeImg=n=>sprImg(n);
 const OBS_GAME={x:160,y:120,w:1600,h:900}; // recuadro transparente para la captura del juego (16:9)
 async function obsBase(){const W=1920,H=1080,cv=document.createElement("canvas");cv.width=W;cv.height=H;const x=cv.getContext("2d");if(document.fonts)await document.fonts.ready;return {cv,x,W,H,P:sharePal()};}
 async function drawOverlay(mi){
-  const m=MATCHES[mi],A=TEAMS[m.a],B=TEAMS[m.b],{cv,x,W,H,P}=await obsBase(),CA=confHex(A.c),CB=confHex(B.c),G=OBS_GAME;
+  const m=typeof mi==="object"?mi:MATCHES[mi],A=TEAMS[m.a],B=TEAMS[m.b],{cv,x,W,H,P}=await obsBase(),CA=confHex(A.c),CB=confHex(B.c),G=OBS_GAME;
   const [la,lb,lg]=await Promise.all([teamImg(A),teamImg(B),shareLogo()]);
   const poly=(pts,fill)=>{x.beginPath();pts.forEach(([px,py],k)=>k?x.lineTo(px,py):x.moveTo(px,py));x.closePath();x.fillStyle=fill;x.fill();};
   const cap=f=>{x.font=f;return x.measureText("H").actualBoundingBoxAscent;}; // altura real de las mayusculas
@@ -1384,7 +1391,7 @@ async function drawOverlay(mi){
   return cv;
 }
 async function drawIntro(mi){
-  const m=MATCHES[mi],A=TEAMS[m.a],B=TEAMS[m.b],{cv,x,W,H,P}=await obsBase(),CA=confHex(A.c),CB=confHex(B.c);
+  const m=typeof mi==="object"?mi:MATCHES[mi],A=TEAMS[m.a],B=TEAMS[m.b],{cv,x,W,H,P}=await obsBase(),CA=confHex(A.c),CB=confHex(B.c);
   const [la,lb,lg]=await Promise.all([teamImg(A),teamImg(B),shareLogo()]);
   x.fillStyle=P.INK;x.fillRect(0,0,W,H);
   const band=(pts,c)=>{x.beginPath();pts.forEach(([px,py],k)=>k?x.lineTo(px,py):x.moveTo(px,py));x.closePath();x.fillStyle=c;x.fill();};
@@ -1718,6 +1725,23 @@ async function renderMedia(){const box=document.getElementById("mdGrid");
 /* overlays de OBS: en el detalle de cada serie (Matches), para cualquier jugador */
 const obsName=(mi,k)=>{const m=MATCHES[mi];return `ppv-obs-s${m.w}-${TEAMS[m.a].ab}-vs-${TEAMS[m.b].ab}-${k==="ov"?"overlay":"inicio"}.png`.toLowerCase();};
 const cvBlob=cv=>new Promise(r=>{try{cv.toBlob(b=>r(b),"image/png");}catch(e){r(null);}});
+function openObsPending(pid){const p=(PPV.PENDING||[]).find(x=>x.id===pid);if(!p)return;const m={a:p.a,b:p.b,w:p.w,c:TEAMS[p.a].c,seq:"",ga:0,gb:0,ids:[]},A=TEAMS[m.a],B=TEAMS[m.b];
+  const nm=k=>`ppv-obs-s${m.w}-${A.ab}-vs-${B.ab}-${k==="ov"?"overlay":"inicio"}.png`.toLowerCase();
+  drawer.innerHTML=`<div class="panel sd-panel" role="dialog" aria-modal="true" aria-label="Overlay de ${esc(A.n)} contra ${esc(B.n)}" style="--cc:${CONF[m.c].v}">
+    <button type="button" class="close" id="closeD">Cerrar</button>
+    <div class="label">Semana ${m.w} · Serie al mejor de 3 · por jugar</div>
+    <div class="sd-score"><a href="#team-${slug(A)}">${crest(A)}<span>${esc(A.n)}</span></a><b class="num">VS</b><a href="#team-${slug(B)}">${crest(B)}<span>${esc(B.n)}</span></a></div>
+    <section class="sd-obs"><header><span class="label">Transmisión · OBS</span></header>
+      <div class="obs-prev" id="obsPPrev"><span class="label">Generando overlay…</span></div>
+      <div class="md-acts"><button type="button" class="btn sh-sm" id="obsPOv">⤓ Overlay</button><button type="button" class="btn ghost sh-sm" id="obsPIn">⤓ Pantalla de inicio</button></div>
+      <p class="obs-tip">PNG de 1920×1080. En OBS pon la captura del juego en x 160, y 120 con tamaño 1600×900 y el overlay encima: el centro es transparente.</p>
+    </section></div>`;
+  drawer.hidden=false;document.getElementById("closeD").focus();
+  drawOverlay(m).then(cv=>{const q=document.getElementById("obsPPrev");if(q){q.innerHTML="";q.appendChild(cv);}});
+  const dl=async(btn,k)=>{btn.disabled=true;const blob=await cvBlob(await (k==="ov"?drawOverlay(m):drawIntro(m)));const r=blob?await saveBlob(blob,nm(k)):"err";btn.disabled=false;
+    toastMsg(r==="ok"?"Archivo guardado.":r==="declined"?"Descarga cancelada.":r==="rate"?"Hay una descarga pendiente; intenta en un momento.":"No se pudo guardar el archivo.");};
+  document.getElementById("obsPOv").onclick=e=>dl(e.currentTarget,"ov");document.getElementById("obsPIn").onclick=e=>dl(e.currentTarget,"in");}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-obsp]");if(!b)return;e.preventDefault();openObsPending(b.dataset.obsp);});
 async function renderSdObs(mi){const p=document.getElementById("sdObsPrev");if(!p)return;const cv=await drawOverlay(mi);const q=document.getElementById("sdObsPrev");if(!q||q.dataset.mi!==String(mi))return;q.innerHTML="";q.appendChild(cv);}
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-obs]");if(!b)return;const mi=+b.dataset.obs,k=b.dataset.k;b.disabled=true;
   const blob=await cvBlob(await (k==="ov"?drawOverlay(mi):drawIntro(mi)));const r=blob?await saveBlob(blob,obsName(mi,k)):"err";b.disabled=false;

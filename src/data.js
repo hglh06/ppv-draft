@@ -259,7 +259,19 @@ export async function loadSeason(season, session) {
     RAW_MATCHES, MATCH_IDS, GAMES, PENDING, WEEKS, PROFILES, CHAMPIONS_ID,
     MONS, MONS_FULL, POOL, SPRITE, POINTS, TYPES, DRAFT_ORDER, DRAFT_ROUNDS, PLAYOFFS, SEEDS, HOF,
     TX: txQ.data || [], WAIVERS: waiversQ.data || [], ESCAPES: escQ.data || [],
-    NEXT_EVENT: season.next_event || null, ME, ROLES, ROLE: role, PERMS, USER: session?.user || null,
+    // proximo evento: el que configura el admin mientras no haya pasado (12 h de gracia); si ya paso, el siguiente revelado de jornada o cierre de pronosticos
+    NEXT_EVENT: (() => {
+      const ne = season.next_event
+      if (ne && ne.label && (!ne.at || new Date(ne.at).getTime() > Date.now() - 12 * 36e5)) return ne
+      if (season.is_active === false) return null
+      const now = Date.now(), evs = []
+      for (let w = 1; w <= TOTAL_WEEKS; w++) {
+        const r = revealAt(w); if (r && r.getTime() > now) evs.push({ at: r.toISOString(), label: `Se revela la jornada ${w}` })
+        const d = predDeadline(w); if (d && d.getTime() > now && !weekHidden(w)) evs.push({ at: d.toISOString(), label: `Cierre de pronósticos · semana ${w}` })
+      }
+      evs.sort((a, b) => new Date(a.at) - new Date(b.at))
+      return evs[0] || null
+    })(), ME, ROLES, ROLE: role, PERMS, USER: session?.user || null,
     COPIES, OWNERS, MON_ID, NICKS, PREDS, PRED_TABLE, POSTS, ALL_MATCHES: matchesQ.data || [],
     THEME: { rojo: CONF.rojo.hex, verde: CONF.azul.hex, volt: theme.accent || "#FFB62E", azul: theme.immune || null },
     IS_ARCHIVE: !season.is_active, HAS_GAMES: RAW_MATCHES.length > 0
