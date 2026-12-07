@@ -1152,23 +1152,34 @@ async function drawRoster(ti,fmt){
 }
 /* 8. juegos de la semana */
 async function drawWeek(w,fmt,sched){
-  const wk=MATCHES.filter(m=>m.w===w);
-  const f=await shareFrame(fmt,cssVar("--volt")||"#FFB62E",sched?`CALENDARIO`:`SEMANA ${w}`);const {x,W,story,P}=f;let y=f.y0;
+  // series jugadas (con marcador) + por jugar (VS) de la semana; en tabla general va una sola lista
+  const done=MATCHES.filter(m=>m.w===w);
+  const pend=(PPV.PENDING||[]).filter(p=>p.w===w).map(p=>({w,a:p.a,b:p.b,c:TEAMS[p.a].c,seq:"",ga:0,gb:0,pend:true}));
+  const wk=done.concat(pend);
+  const allPend=!done.length;
+  const f=await shareFrame(fmt,cssVar("--volt")||"#FFB62E",sched||allPend?`CALENDARIO`:`SEMANA ${w}`);const {x,W,story,P}=f;let y=f.y0;
   const imgs=await Promise.all(TEAMS.map(teamImg));
-  const sweeps=wk.filter(m=>m.seq.length===2).length;
-  txt(x,sched?`SEMANA ${w} · ${wk.length} SERIES AL MEJOR DE 3`:`${wk.length} SERIES · ${sweeps} EN 2-0 · ${wk.length-sweeps} A 3 JUEGOS`,`700 ${story?32:26}px ${FL}`,P.VO,"center",W/2,y);y+=story?30:20;
-  const hh=story?56:44,rh=story?124:92,L=80,R=W-80;
-  CKEYS.forEach(c=>{const C=confHex(c),list=wk.filter(m=>m.c===c);
-    x.fillStyle=C;x.fillRect(L,y,R-L,hh);txt(x,CONF[c].name.toUpperCase(),`900 ${story?38:30}px ${FD}`,"#16161a","left",L+20,y+hh*.72);y+=hh;
-    list.forEach((m,k)=>{x.fillStyle=k%2?P.INK2:P.INK3;x.fillRect(L,y,R-L,rh);const cy=y+rh/2,wA=m.ga>m.gb,ls=rh-(story?30:22);
+  const sweeps=done.filter(m=>m.seq.length===2).length;
+  txt(x,sched||allPend?`SEMANA ${w} · ${wk.length} SERIES AL MEJOR DE 3`:pend.length?`${done.length} JUGADAS · ${pend.length} POR JUGAR · ${sweeps} EN 2-0`:`${wk.length} SERIES · ${sweeps} EN 2-0 · ${wk.length-sweeps} A 3 JUEGOS`,`700 ${story?32:26}px ${FL}`,P.VO,"center",W/2,y);y+=story?30:20;
+  if(!wk.length){txt(x,"Sin series esta semana",`700 ${story?40:32}px ${FD}`,P.MU,"center",W/2,y+80);return f.cv;}
+  const groups=PPV.GENERAL||CKEYS.length===1?[[null,wk]]:CKEYS.map(c=>[c,wk.filter(m=>m.c===c)]).filter(([,l])=>l.length);
+  const hh=groups[0][0]?(story?56:44):0,L=80,R=W-80;
+  const avail=f.y1-y-groups.length*(hh+(story?52:38));
+  const rh=Math.max(story?70:52,Math.min(story?124:92,Math.floor(avail/Math.max(1,wk.length))));
+  const sc=rh/(story?124:92);
+  const allPlaying=new Set(wk.flatMap(m=>[m.a,m.b]));
+  groups.forEach(([c,list])=>{
+    if(c){const C=confHex(c);x.fillStyle=C;x.fillRect(L,y,R-L,hh);txt(x,CONF[c].name.toUpperCase(),`900 ${story?38:30}px ${FD}`,"#16161a","left",L+20,y+hh*.72);y+=hh;}
+    list.forEach((m,k)=>{x.fillStyle=k%2?P.INK2:P.INK3;x.fillRect(L,y,R-L,rh);x.fillStyle=confHex(TEAMS[m.a].c);x.fillRect(L,y,5,rh/2);x.fillStyle=confHex(TEAMS[m.b].c);x.fillRect(L,y+rh/2,5,rh/2);
+      const cy=y+rh/2,wA=m.ga>m.gb,ls=rh-(story?30:22)*sc,vs=sched||m.pend;
       const side=(ti,won,left)=>{const t=TEAMS[ti];x.save();if(!won)x.globalAlpha=.45;const lx=left?L+20+ls/2:R-20-ls/2;fit(x,imgs[ti],lx,cy,ls);
-        const ax=left?L+20+ls+16:R-20-ls-16;txt(x,"#"+t.ab,`900 ${story?50:38}px ${FD}`,won?P.CH:P.MU,left?"left":"right",ax,cy+(story?10:8));
-        x.font=`600 ${story?22:18}px ${FL}`;txt(x,ell(x,t.n.toUpperCase(),story?260:220),`600 ${story?22:18}px ${FL}`,P.MU,left?"left":"right",ax,cy+(story?38:30));x.restore();};
-      side(m.a,sched||wA,true);side(m.b,sched||!wA,false);
-      txt(x,sched?"VS":`${m.ga} - ${m.gb}`,`900 ${story?64:50}px ${FD}`,P.CH,"center",W/2,cy+(story?22:17));y+=rh;});
-    const playing=new Set(list.flatMap(m=>[m.a,m.b])),byes=TEAMS.map((t,i)=>[t,i]).filter(([t,i])=>t.c===c&&!playing.has(i));
+        const ax=left?L+20+ls+16:R-20-ls-16;txt(x,"#"+t.ab,`900 ${Math.round((story?50:38)*sc)}px ${FD}`,won?P.CH:P.MU,left?"left":"right",ax,cy+(story?10:8)*sc);
+        const nf=`600 ${Math.round((story?22:18)*Math.max(sc,.85))}px ${FL}`;x.font=nf;txt(x,ell(x,t.n.toUpperCase(),story?300:260),nf,P.MU,left?"left":"right",ax,cy+(story?38:30)*sc);x.restore();};
+      side(m.a,vs||wA,true);side(m.b,vs||!wA,false);
+      txt(x,vs?"VS":`${m.ga} - ${m.gb}`,`900 ${Math.round((story?64:50)*sc)}px ${FD}`,vs?P.MU:P.CH,"center",W/2,cy+(story?22:17)*sc);y+=rh;});
+    const byes=TEAMS.map((t,i)=>[t,i]).filter(([t,i])=>(c?t.c===c:true)&&!allPlaying.has(i));
     txt(x,byes.length?"Descansa: "+byes.map(([t])=>"#"+t.ab+" "+t.n).join(", "):"",`600 ${story?24:20}px ${FB}`,P.MU,"left",L+4,y+(story?32:26));
-    y+=story?52:38;});
+    y+=byes.length?(story?52:38):(story?18:12);});
   return f.cv;
 }
 
