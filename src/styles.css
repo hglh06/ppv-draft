@@ -1952,3 +1952,41 @@ table.db.dbt{width:100%;min-width:0;table-layout:fixed}
 .rp-panel .card-a{padding:16px}
 @media (max-width:620px){.rp-game{grid-template-columns:1fr}.rp-game .fld:last-child{grid-column:auto}}
 @media (max-width:440px){.mc.pend .meta{width:auto;min-width:0;grid-auto-flow:row;grid-template-columns:1fr 1fr;gap:8px}.mc.pend .meta .label{grid-column:1/-1;text-align:left}.mc.pend .meta .btn{font-size:.72rem}}
+/* encuesta: mejor y peor draft */
+.poll-sec{margin-bottom:56px}
+.poll-admin{display:flex;gap:8px}
+.poll-open{background:var(--ink-2);border:1px solid var(--line);border-top:3px solid var(--volt);padding:20px}
+.poll-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;align-items:end}
+.poll-form .acts{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.poll-form .hint,.poll-form .acts{grid-column:1/-1}
+.poll-form select{width:100%}
+.poll-form .poll-best span{color:var(--volt)}
+.poll-form .poll-worst span{color:var(--rojo)}
+.poll-form.compact{grid-template-columns:1fr}
+.poll-mine{margin:0 0 14px;color:var(--mute)}
+.poll-mine b{color:var(--chalk)}
+.poll-live{margin-top:16px}
+.poll-live>summary{cursor:pointer;font-family:var(--f-label);text-transform:uppercase;letter-spacing:.06em;font-size:.8rem;color:var(--mute)}
+.poll-win{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:18px}
+.poll-win .pw{background:var(--ink-2);border:1px solid var(--line);padding:18px 20px}
+.poll-win .pw.best{border-left:6px solid var(--volt)}
+.poll-win .pw.worst{border-left:6px solid var(--rojo)}
+.poll-win .pw b{display:block;font-family:var(--f-display);font-weight:900;text-transform:uppercase;font-size:clamp(1.6rem,3.4vw,2.6rem);line-height:1;margin-top:6px}
+.poll-res{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.poll-col{background:var(--ink-2);border:1px solid var(--line);padding:16px}
+.poll-col h3{font-family:var(--f-display);font-weight:900;text-transform:uppercase;margin:0 0 10px}
+.poll-bars{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.poll-bars li{display:grid;grid-template-columns:22px 28px minmax(0,1fr) minmax(60px,1.1fr) 28px 38px;align-items:center;gap:8px}
+.poll-bars .logo,.poll-bars .crest{--sz:28px}
+.poll-bars .pb-pos{color:var(--mute);font-size:.85rem;text-align:right}
+.poll-bars .pb-n{font-weight:600;color:var(--chalk);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.poll-bars .pb-bar{height:10px;background:var(--ink-3)}
+.poll-bars .pb-bar i{display:block;height:100%;width:var(--w);background:var(--c)}
+.poll-col.worst .pb-bar i{background:var(--rojo)}
+.poll-col.best .pb-bar i{background:var(--volt)}
+.poll-bars li.lead .pb-n{color:var(--volt)}
+.poll-col.worst li.lead .pb-n{color:var(--rojo)}
+.poll-bars b{text-align:right}
+.poll-bars small{color:var(--mute);text-align:right}
+@media (max-width:760px){.poll-form,.poll-win,.poll-res{grid-template-columns:1fr}.poll-bars li{grid-template-columns:20px 26px minmax(0,1fr) 60px 24px 34px}}
+.poll-win .pw{display:block}.poll-win .pw .label{display:block}
