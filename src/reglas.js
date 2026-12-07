@@ -101,7 +101,7 @@ function chapters(P) {
       `Cada equipo empieza la temporada con ${pl(n(R.cards_starting, 2), "carta básica", "cartas básicas")}. Se pueden tener máximo ${B(pl(n(R.cards_max_hand, 3), "carta en la mano", "cartas en la mano"))} y usar máximo ${B("1 carta por jornada")}.`,
       `Todos ven el tipo y el tier de las cartas de cada equipo, boca abajo. La carta se revela cuando se usa; quien la usa avisa a su rival, y si es de Caos, a toda la liga.`,
       { h: "Pronósticos" },
-      `Cada entrenador puede pronosticar quién gana cada serie de la jornada antes de que se reporte el resultado. Los pronósticos de los demás se ven cuando termina cada serie.`,
+      `Cada entrenador elige quién gana las series de la jornada que quiera y luego hace lock in para fijarlas. Hay que hacer lock in antes del jueves a las 12:00 a.m. (hora del centro de México) de cada semana; después del lock in ya no se pueden cambiar. Los pronósticos de los demás se ven cuando termina cada serie.`,
       R.pred_coins_enabled && tiers.length
         ? { p: `Al terminar la jornada, cada equipo cobra monedas según el porcentaje de pronósticos que acertó (la serie propia no cuenta). Para cobrar hay que pronosticar al menos ${n(R.pred_min_picks, 1)} series:`, ul: tiers.map(x => `${x.pct}% o más de aciertos: ${pl(x.coins, "moneda", "monedas")}.`) }
         : `Al terminar la jornada, cada equipo cobra monedas según el porcentaje de pronósticos que acertó; la serie propia no cuenta. Los porcentajes, las monedas de cada rango y el mínimo de pronósticos para cobrar se anuncian antes de comenzar la liga.`,

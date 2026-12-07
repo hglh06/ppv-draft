@@ -1990,3 +1990,14 @@ table.db.dbt{width:100%;min-width:0;table-layout:fixed}
 .poll-bars small{color:var(--mute);text-align:right}
 @media (max-width:760px){.poll-form,.poll-win,.poll-res{grid-template-columns:1fr}.poll-bars li{grid-template-columns:20px 26px minmax(0,1fr) 60px 24px 34px}}
 .poll-win .pw{display:block}.poll-win .pw .label{display:block}
+/* pronosticos: lock in */
+.pr-lock{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:0 0 12px;padding:14px 16px;background:var(--ink-2);border:1px solid var(--line);border-left:5px solid var(--volt)}
+.pr-lock>div{display:grid;gap:2px}
+.pr-lock b{font-family:var(--f-display);font-weight:900;text-transform:uppercase;font-size:1.3rem;line-height:1}
+.pr-lock span{color:var(--mute);font-size:.9rem}
+.pr-lock.done{border-left-color:var(--good,#3ddc84);justify-content:flex-start}
+.pr-lock.closed{border-left-color:var(--rojo);justify-content:flex-start}
+.pr-lock .pr-lk-ic{font-size:1.6rem;color:inherit}
+.pr.locked .pr-opt:not(.on){opacity:.45}
+.pr.locked .pr-opt.on{opacity:1}
+.pr .pr-opt[disabled]{cursor:default}

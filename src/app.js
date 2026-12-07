@@ -1565,9 +1565,23 @@ const winSide=m=>m.ga>m.gb?"a":"b";
 const prState=w=>{const s=PICKS[w]=PICKS[w]||{p:{},rev:true};MATCHES.filter(m=>m.w===w).forEach(m=>{if(MYPICK[m.id])s.p[m.i]=MYPICK[m.id];});return s;};
 let prWeek=(PPV.PENDING.length?Math.min(...PPV.PENDING.map(p=>p.w)):WEEKS);
 const canPick=()=>!!PPV.USER&&!PPV.IS_ARCHIVE&&(PPV.PERMS.includes("all")||PPV.PERMS.includes("predictions.play"));
-function prOpen(p){const pk=MYPICK[p.id],dis=canPick()?"":"disabled";
+/* lock in: se eligen los picks de la semana (borrador local) y se fijan de una vez antes del jueves */
+const PD_KEY="ppv-pdraft-"+(PPV.SEASON&&PPV.SEASON.id);let PDRAFT={};try{PDRAFT=JSON.parse(localStorage.getItem(PD_KEY)||"{}")||{};}catch(e){PDRAFT={};}
+const pdSave=()=>{try{localStorage.setItem(PD_KEY,JSON.stringify(PDRAFT));}catch(e){}};
+const prLocked=w=>!!(PPV.PRED_LOCKS&&PPV.PRED_LOCKS[w]);
+const prDeadline=w=>PPV.predDeadline?PPV.predDeadline(w):null;
+const prClosed=w=>{const d=prDeadline(w);return !!d&&d<=new Date();};
+const prEditable=w=>canPick()&&!prLocked(w)&&!prClosed(w);
+const prFmt=d=>d.toLocaleString("es-MX",{weekday:"long",day:"numeric",month:"short",hour:"numeric",minute:"2-digit",timeZone:"America/Mexico_City"});
+function prOpen(p){const ed=prEditable(p.w),pk=ed?PDRAFT[p.id]:MYPICK[p.id],dis=ed?"":"disabled";
   const opt=(s,ti)=>{const t=TEAMS[ti];return `<button type="button" class="pr-opt ${pk===s?"on":""}" data-pid="${p.id}" data-ps="${s}" aria-pressed="${pk===s}" style="--c:${CONF[t.c].v}" ${dis}>${crest(t)}<span class="full">${esc(t.n)}</span><span class="short">#${t.ab}</span></button>`;};
-  return `<article class="pr">${opt("a",p.a)}<span class="pr-vs">VS</span>${opt("b",p.b)}</article>`;}
+  return `<article class="pr ${!ed&&prLocked(p.w)?"locked":""}">${opt("a",p.a)}<span class="pr-vs">${!ed&&prLocked(p.w)?"🔒":"VS"}</span>${opt("b",p.b)}</article>`;}
+function prLockBar(w,open){if(!open.length||!PPV.USER||PPV.IS_ARCHIVE)return "";const d=prDeadline(w);
+  if(prLocked(w)){const l=PPV.PRED_LOCKS[w];return `<div class="pr-lock done"><span class="pr-lk-ic">🔒</span><div><b>Lock in hecho</b><span>${l.picks} ${l.picks===1?"pronóstico fijado":"pronósticos fijados"}${l.locked_at?` · ${esc(prFmt(new Date(l.locked_at)))}`:""}</span></div></div>`;}
+  if(prClosed(w))return `<div class="pr-lock closed"><span class="pr-lk-ic">⏱</span><div><b>Pronósticos cerrados</b><span>Cerraron el ${esc(prFmt(d))} y no hiciste lock in esta semana.</span></div></div>`;
+  if(!canPick())return "";
+  const n=open.filter(p=>PDRAFT[p.id]).length;
+  return `<div class="pr-lock"><div><b>${n}/${open.length} elegidos</b><span>${d?`Cierra el ${esc(prFmt(d))}`:"Haz lock in para fijar tus pronósticos"} · después del lock in ya no se pueden cambiar</span></div><button type="button" class="btn" id="prLock" ${n?"":"disabled"}>🔒 Lock in${n?` (${n})`:""}</button></div>`;}
 function prCard(m){const pk=MYPICK[m.id],ws=winSide(m);
   const opt=(s,t)=>`<button type="button" class="pr-opt ${pk===s?"on":""} ${ws===s?"won":"lost"}" disabled aria-pressed="${pk===s}" style="--c:${CONF[t.c].v}">${crest(t)}<span class="full">${esc(t.n)}</span><span class="short">#${t.ab}</span><b class="num">${s==="a"?m.ga:m.gb}</b></button>`;
   return `<article class="pr ${pk?(pk===ws?"hit":"miss"):""}">${opt("a",TEAMS[m.a])}<span class="pr-vs">${pk?(pk===ws?"✓":"✗"):"VS"}</span>${opt("b",TEAMS[m.b])}</article>`;}
@@ -1575,10 +1589,10 @@ function renderPicks(){
   document.querySelectorAll("#prWeeks button").forEach(b=>{const w=+b.dataset.w;b.setAttribute("aria-pressed",w===prWeek);b.querySelector("small").textContent=PPV.PENDING.some(p=>p.w===w)?"Abierta":"Semana";});
   const done=MATCHES.filter(m=>m.w===prWeek),open=PPV.PENDING.filter(p=>p.w===prWeek);
   const made=done.filter(m=>MYPICK[m.id]).length,hits=done.filter(m=>MYPICK[m.id]&&MYPICK[m.id]===winSide(m)).length;
-  const intro=!PPV.USER?`Entra con tu cuenta para hacer tus pronosticos. <a href="#login">Entrar</a>`:PPV.IS_ARCHIVE?"Esta temporada ya termino: aqui ves como te fue.":canPick()?"Elige quien gana cada serie antes de que se juegue. Se cierra cuando se reporta el resultado. Los picks de los demas se ven al terminar cada serie.":"Tu rol no puede hacer pronosticos.";
+  const intro=!PPV.USER?`Entra con tu cuenta para hacer tus pronósticos. <a href="#login">Entrar</a>`:PPV.IS_ARCHIVE?"Esta temporada ya terminó: aquí ves cómo te fue.":canPick()?"Elige quién gana cada serie (todas o solo las que quieras) y luego haz lock in para fijarlas. Tienes hasta el jueves a las 12:00 a.m. de cada semana; después del lock in ya no se pueden cambiar. Los picks de los demás se ven al terminar cada serie.":"Tu rol no puede hacer pronósticos.";
   document.getElementById("prBody").innerHTML=`<p class="pr-intro">${intro}</p>
     ${done.length?`<div class="pr-bar"><span class="pr-score num">${hits}<small>/ ${made} aciertos</small></span><div class="pr-acts"><button type="button" class="btn ghost sh-sm" data-sharek="picks" data-arg="${prWeek}" ${made?"":"disabled"}>⤴ Compartir mis pronosticos</button></div></div>`:""}
-    ${open.length?`<div class="label" style="margin:14px 0 8px">Por jugar · ${open.filter(p=>MYPICK[p.id]).length}/${open.length} elegidos</div><div class="pr-g">${open.map(prOpen).join("")}</div>`:""}
+    ${open.length?`<div class="label" style="margin:14px 0 8px">Por jugar</div>${prLockBar(prWeek,open)}<div class="pr-g">${open.map(prOpen).join("")}</div>`:""}
     ${done.length?`<div class="label" style="margin:18px 0 8px">Resultados</div><div class="pr-g">${done.map(prCard).join("")}</div>`:""}
     ${!open.length&&!done.length?`<div class="empty">No hay series en esta semana.</div>`:""}`;
   renderPickTable();}
@@ -1595,10 +1609,18 @@ function renderPickTable(){const {ms,rows,lab:tabLab}=pickRows();
   box_.innerHTML=`<div class="table" style="--c:var(--volt)"><div class="rows"><table class="st pr-st"><thead><tr><th class="l">#</th><th class="l">Trainer</th><th>Aciertos</th><th>%</th></tr></thead><tbody>${rows.map(r=>`<tr class="${r.pos<=3?"in":"out"}${r.uid===me?" mine":""}" style="--c:${CONF[r.t.c].v}"><td class="pos l">${r.pos}</td><td class="l"><span class="tm">${crest(r.t)}<span class="nm"><span class="full">${esc(r.t.n)}</span></span>${r.uid===me?'<span class="you">Tu</span>':""}</span></td><td>${r.ok}/${r.tot}</td><td>${r.tot?Math.round(r.ok/r.tot*100):0}%</td></tr>`).join("")}</tbody></table></div></div>`;}
 document.getElementById("prWeeks").innerHTML=Array.from({length:WEEKS},(_,i)=>`<button type="button" data-w="${i+1}"><small>Semana</small>${i+1}</button>`).join("");
 document.getElementById("prWeeks").addEventListener("click",e=>{const b=e.target.closest("button[data-w]");if(!b)return;prWeek=+b.dataset.w;renderPicks();});
-document.getElementById("prBody").addEventListener("click",async e=>{const o=e.target.closest("[data-pid]");if(!o||!canPick())return;
-  const id=o.dataset.pid,s=MYPICK[id]===o.dataset.ps?null:o.dataset.ps;
-  try{await PPV.hooks.savePick(id,s);if(s)MYPICK[id]=s;else delete MYPICK[id];renderPicks();const nb=document.querySelector(`#prBody [data-pid="${id}"][data-ps="${o.dataset.ps}"]`);if(nb)nb.focus();}
-  catch(err){toastMsg(err.message||"No se pudo guardar el pronostico.");}});
+document.getElementById("prBody").addEventListener("click",async e=>{
+  if(e.target.closest("#prLock")){const w=prWeek,open=PPV.PENDING.filter(p=>p.w===w),picks=open.filter(p=>PDRAFT[p.id]).map(p=>({match:p.id,pick:PDRAFT[p.id]}));
+    if(!picks.length||!prEditable(w))return;
+    if(!confirm(`¿Hacer lock in de tus ${picks.length} pronósticos de la semana ${w}?\n\nYa no los podrás cambiar.${picks.length<open.length?`\n(Dejaste ${open.length-picks.length} serie(s) sin pronóstico.)`:""}`))return;
+    const b=e.target.closest("#prLock");b.disabled=true;
+    try{await PPV.hooks.lockPicks(w,picks);picks.forEach(x=>{MYPICK[x.match]=x.pick;delete PDRAFT[x.match];});pdSave();PPV.PRED_LOCKS=PPV.PRED_LOCKS||{};PPV.PRED_LOCKS[w]={week:w,picks:picks.length,locked_at:new Date().toISOString()};renderPicks();toastMsg("🔒 Lock in hecho. ¡Suerte!");}
+    catch(err){b.disabled=false;toastMsg(err.message||"No se pudo hacer el lock in.");}
+    return;}
+  const o=e.target.closest("[data-pid]");if(!o)return;
+  const id=o.dataset.pid,p=PPV.PENDING.find(x=>x.id===id);if(!p||!prEditable(p.w))return;
+  if(PDRAFT[id]===o.dataset.ps)delete PDRAFT[id];else PDRAFT[id]=o.dataset.ps;pdSave();renderPicks();
+  const nb=document.querySelector(`#prBody [data-pid="${id}"][data-ps="${o.dataset.ps}"]`);if(nb)nb.focus();});
 safe(()=>renderPicks(),"renderPicks");
 
 /* ---------- buscador global ---------- */

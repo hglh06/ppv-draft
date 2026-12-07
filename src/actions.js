@@ -737,6 +737,11 @@ async function savePick(matchId, pick) {
   if (!P.USER) { location.hash = "#login"; throw new Error("Inicia sesion para hacer pronosticos.") }
   await rpc("save_prediction", { p_match: matchId, p_pick: pick })
 }
+// pronosticos de la semana: se fijan todos juntos (lock in) antes del jueves
+async function lockPicks(week, picks) {
+  if (!P.USER) { location.hash = "#login"; throw new Error("Inicia sesión para hacer pronósticos.") }
+  return await rpc("lock_predictions", { p_week: week, p_picks: picks })
+}
 async function saveNick(name, nick) {
   const me = myTeam(); if (!me) return
   const q = nick
@@ -763,7 +768,7 @@ function renderPosts() {
 export function installHooks(ppv) {
   P = ppv
   P.hooks = {
-    logout, requestFA, pendingCard, nextSeries, pendingSummary, savePick, saveNick, recovery: () => renderLogin("recovery"), renderFA,
+    logout, requestFA, pendingCard, nextSeries, pendingSummary, savePick, lockPicks, saveNick, recovery: () => renderLogin("recovery"), renderFA,
     authError: m => { renderLogin("reset"); const el = document.getElementById("lgMsg"); if (el) { el.className = "msg-err"; el.textContent = m } },
     pages: {
       login: () => renderLogin(), mine: minePage, trades: () => renderWaivers(), temporadas: seasonsPage, emporio: renderEmporio, reglas: () => renderRules(P),
