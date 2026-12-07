@@ -785,44 +785,50 @@ export function afterApp(ppv) {
 }
 
 // ---------------- encuesta: mejor y peor draft ----------------
-const POLL = { mine: null, count: 0, res: null }
+// Un voto por equipo desde el Panel del trainer; nadie ve el avance. Los resultados se publican
+// en Draft cuando votaron todos los equipos (o si el comisionado la cierra antes).
+const POLL = { mine: null, count: null, res: null, complete: false }
 const teamById = id => P.TEAMS.findIndex(t => t.id === id)
 async function pollLoad() {
   const sid = P.SEASON.id
-  const [cnt, res, mine] = await Promise.all([
+  const [cnt, res, comp, mine] = await Promise.all([
     supabase.rpc("draft_poll_count", { p_season: sid }),
     supabase.rpc("draft_poll_results", { p_season: sid }),
-    P.ME >= 0 && !P.IS_ARCHIVE ? supabase.from("draft_votes").select("best_team,worst_team,voter").eq("season_id", sid) : Promise.resolve({ data: [] })
+    supabase.rpc("draft_poll_complete", { p_season: sid }),
+    P.ME >= 0 && !P.IS_ARCHIVE ? supabase.from("draft_votes").select("best_team,worst_team,voter_team").eq("season_id", sid).eq("voter_team", myTeam()?.id || "") : Promise.resolve({ data: [] })
   ])
-  POLL.count = +cnt.data || 0
-  POLL.res = (res.data || []).length ? res.data : null
-  const uid = (await supabase.auth.getUser()).data?.user?.id
-  POLL.mine = (mine.data || []).find(v => v.voter === uid) || null
+  POLL.count = typeof cnt.data === "number" ? cnt.data : null
+  POLL.res = Array.isArray(res.data) && res.data.length ? res.data : null
+  POLL.complete = comp.data === true
+  POLL.mine = (mine.data || [])[0] || POLL.mine || null
 }
-const pollCanVote = () => !P.IS_ARCHIVE && P.RULES.draft_poll === "open" && P.ME >= 0
-function pollForm(compact) {
+const pollPublished = () => P.RULES.draft_poll === "closed" || POLL.complete
+const pollCanVote = () => !P.IS_ARCHIVE && P.RULES.draft_poll === "open" && P.ME >= 0 && !POLL.mine && !POLL.complete
+function pollForm() {
   const me = myTeam(), opts = P.TEAMS.map((t, i) => [t, i]).filter(([t]) => t.id !== me?.id).sort((a, b) => a[0].n.localeCompare(b[0].n))
-  const sel = (name, cur) => `<select name="${name}" required><option value="">Elige un equipo</option>${opts.map(([t]) => `<option value="${t.id}"${cur === t.id ? " selected" : ""}>${esc(t.n)}</option>`).join("")}</select>`
-  return `<form class="poll-form${compact ? " compact" : ""}">
-    <label class="fld poll-best"><span>🏆 Mejor draft</span>${sel("best", POLL.mine?.best_team)}</label>
-    <label class="fld poll-worst"><span>💀 Peor draft</span>${sel("worst", POLL.mine?.worst_team)}</label>
-    <div class="acts"><button class="btn" type="submit">${POLL.mine ? "Cambiar mi voto" : "Votar"}</button><span class="poll-msg"></span></div>
-    <p class="hint">No puedes votar por tu propio equipo. Puedes cambiar tu voto mientras la encuesta esté abierta; los resultados se publican al cerrarla.</p>
+  const sel = name => `<select name="${name}" required><option value="">Elige un equipo</option>${opts.map(([t]) => `<option value="${t.id}">${esc(t.n)}</option>`).join("")}</select>`
+  return `<form class="poll-form">
+    <label class="fld poll-best"><span>🏆 Mejor draft</span>${sel("best")}</label>
+    <label class="fld poll-worst"><span>💀 Peor draft</span>${sel("worst")}</label>
+    <div class="acts"><button class="btn" type="submit">Enviar mi voto</button><span class="poll-msg"></span></div>
+    <p class="hint">Es un solo voto por equipo y no se puede cambiar. No puedes votar por tu propio equipo. Nadie ve cómo va la votación: los resultados se publican en la pestaña de Draft cuando voten los ${P.TEAMS.length} equipos.</p>
   </form>`
 }
-function pollWire(root, onDone) {
+function pollWire(root) {
   const f = root.querySelector(".poll-form"); if (!f) return
   f.onsubmit = async e => {
     e.preventDefault()
     const best = f.best.value, worst = f.worst.value, msg = f.querySelector(".poll-msg")
     if (!best || !worst) { msg.className = "poll-msg msg-err"; msg.textContent = "Elige el mejor y el peor draft."; return }
     if (best === worst) { msg.className = "poll-msg msg-err"; msg.textContent = "Tienen que ser equipos distintos."; return }
+    const nb = P.TEAMS[teamById(best)]?.n, nw = P.TEAMS[teamById(worst)]?.n
+    if (!confirm(`¿Confirmas tu voto?\n\n🏆 Mejor draft: ${nb}\n💀 Peor draft: ${nw}\n\nNo se puede cambiar.`)) return
+    const btn = f.querySelector("button[type=submit]"); btn.disabled = true
     const r = await supabase.rpc("cast_draft_vote", { p_best: best, p_worst: worst })
-    if (r.error) { msg.className = "poll-msg msg-err"; msg.textContent = r.error.message; return }
-    const had = !!POLL.mine
-    POLL.mine = { best_team: best, worst_team: worst }; if (!had) POLL.count++
-    toast(had ? "Voto actualizado." : "¡Gracias por votar!")
-    onDone && onDone(); renderPoll()
+    if (r.error) { btn.disabled = false; msg.className = "poll-msg msg-err"; msg.textContent = r.error.message; return }
+    POLL.mine = { best_team: best, worst_team: worst }
+    toast("¡Gracias por votar! Los resultados salen en Draft cuando voten todos los equipos.")
+    await pollLoad().catch(() => {}); renderPollMine(); renderPoll()
   }
 }
 function pollBars(key) {
@@ -832,45 +838,52 @@ function pollBars(key) {
   return `<ol class="poll-bars">${rows.map((r, k) => { const t = P.TEAMS[r.i], pct = n ? Math.round(r.v * 100 / n) : 0; return `<li class="${r.v === top ? "lead" : ""}" style="--c:${P.CONF[t.c].v};--w:${top ? Math.max(6, r.v * 100 / top) : 0}%">
       <span class="pb-pos num">${k + 1}</span>${window.__crest(t)}<a class="pb-n" href="#team-${slugT(t)}">${esc(t.n)}</a><span class="pb-bar"><i></i></span><b class="num">${r.v}</b><small>${pct}%</small></li>` }).join("")}</ol>`
 }
+const pollResults = () => `<div class="poll-res"><div class="poll-col best"><h3>🏆 Mejor draft</h3>${pollBars("best")}</div><div class="poll-col worst"><h3>💀 Peor draft</h3>${pollBars("worst")}</div></div>`
+// pestaña Draft: resultados publicados (todos) o control del comisionado (solo staff)
 function renderPoll() {
   const state = P.RULES.draft_poll
+  const staff = can("draft.manage") && !P.IS_ARCHIVE
   let sec = document.getElementById("drPoll")
-  if (!state) { if (sec) sec.remove(); return }
+  const show = state && ((pollPublished() && POLL.res) || staff)
+  if (!show) { if (sec) sec.remove(); return }
   if (!sec) {
     const host = document.querySelector("#page-draft .s-body"); if (!host) return
     sec = document.createElement("section"); sec.id = "drPoll"; sec.className = "poll-sec"; host.prepend(sec)
   }
-  const staff = can("draft.manage") && !P.IS_ARCHIVE
-  const closed = state === "closed"
-  const results = POLL.res ? `<div class="poll-res"><div class="poll-col best"><h3>🏆 Mejor draft</h3>${pollBars("best")}</div><div class="poll-col worst"><h3>💀 Peor draft</h3>${pollBars("worst")}</div></div>` : ""
-  const winner = key => { const r = (POLL.res || []).filter(x => x[key] > 0).sort((a, b) => b[key] - a[key]); if (!r.length) return ""; const ties = r.filter(x => x[key] === r[0][key]).map(x => P.TEAMS[teamById(x.team_id)]).filter(Boolean); return ties.map(t => esc(t.n)).join(" y ") }
-  const myVote = POLL.mine ? `<p class="poll-mine">Tu voto: <b>🏆 ${esc(P.TEAMS[teamById(POLL.mine.best_team)]?.n || "—")}</b> · <b>💀 ${esc(P.TEAMS[teamById(POLL.mine.worst_team)]?.n || "—")}</b></p>` : ""
-  sec.innerHTML = `<div class="sec-head"><div><div class="label">Encuesta de la liga · ${POLL.count} ${POLL.count === 1 ? "voto" : "votos"}${closed ? " · cerrada" : ""}</div><h2>${closed ? "El veredicto del" : "¿Quién armó el mejor"} <em>draft</em>${closed ? "" : "?"}</h2></div>
-      ${staff ? `<div class="poll-admin">${closed ? `<button type="button" class="btn ghost sm" data-poll="open">Reabrir encuesta</button>` : `<button type="button" class="btn sm" data-poll="closed">Cerrar y publicar resultados</button>`}</div>` : ""}</div>
-    ${closed ? `${POLL.res ? `<div class="poll-win"><div class="pw best"><span class="label">Mejor draft según la liga</span><b>${winner("best") || "—"}</b></div><div class="pw worst"><span class="label">Peor draft según la liga</span><b>${winner("worst") || "—"}</b></div></div>${results}` : `<p class="hint">No hubo votos.</p>`}`
-      : `<div class="poll-open">${pollCanVote() ? `${myVote}${pollForm(false)}` : `<p class="hint">${P.ME >= 0 ? "" : "Solo los entrenadores de la liga pueden votar. "}Los resultados se publican aquí cuando el comisionado cierre la encuesta.</p>`}
-        ${staff && POLL.res ? `<details class="poll-live"><summary>Ver resultados parciales (solo comisionado)</summary>${results}</details>` : ""}</div>`}`
-  pollWire(sec)
+  const winner = key => { const r = (POLL.res || []).filter(x => x[key] > 0).sort((a, b) => b[key] - a[key]); if (!r.length) return ""; return r.filter(x => x[key] === r[0][key]).map(x => P.TEAMS[teamById(x.team_id)]).filter(Boolean).map(t => esc(t.n)).join(" y ") }
+  if (pollPublished() && POLL.res) {
+    const n = POLL.res[0]?.voters || 0
+    sec.innerHTML = `<div class="sec-head"><div><div class="label">Encuesta de la liga · votaron ${n} ${n === 1 ? "equipo" : "equipos"}</div><h2>El veredicto del <em>draft</em></h2></div>
+        ${staff && state === "closed" && !POLL.complete ? `<div class="poll-admin"><button type="button" class="btn ghost sm" data-poll="open">Reabrir encuesta</button></div>` : ""}</div>
+      <div class="poll-win"><div class="pw best"><span class="label">Mejor draft según la liga</span><b>${winner("best") || "—"}</b></div><div class="pw worst"><span class="label">Peor draft según la liga</span><b>${winner("worst") || "—"}</b></div></div>${pollResults()}`
+  } else {
+    sec.innerHTML = `<div class="sec-head"><div><div class="label">Solo lo ves tú (comisionado)</div><h2>Encuesta del <em>draft</em> en curso</h2></div>
+        <div class="poll-admin"><button type="button" class="btn sm" data-poll="closed">Cerrar y publicar ya</button></div></div>
+      <div class="poll-open"><p class="poll-mine">Han votado <b>${POLL.count ?? 0} de ${P.TEAMS.length}</b> equipos. Los resultados se publican solos en esta pestaña cuando voten todos.</p>
+      ${POLL.res ? `<details class="poll-live"><summary>Ver resultados parciales</summary>${pollResults()}</details>` : ""}</div>`
+  }
   sec.querySelectorAll("[data-poll]").forEach(b => b.onclick = async () => {
     const to = b.dataset.poll
-    if (!confirm(to === "closed" ? "¿Cerrar la encuesta y publicar los resultados para todos?" : "¿Reabrir la encuesta? Los resultados dejarán de verse hasta que la vuelvas a cerrar.")) return
+    if (!confirm(to === "closed" ? "¿Cerrar la encuesta y publicar los resultados aunque no hayan votado todos?" : "¿Reabrir la encuesta? Los resultados dejarán de verse hasta que voten todos.")) return
     const r = await supabase.rpc("set_draft_poll", { p_state: to }); if (r.error) return toast(r.error.message)
-    P.RULES.draft_poll = to; await pollLoad(); renderPoll(); toast(to === "closed" ? "Resultados publicados en Draft." : "Encuesta reabierta.")
+    P.RULES.draft_poll = to; await pollLoad(); renderPoll(); renderPollMine(); toast(to === "closed" ? "Resultados publicados en Draft." : "Encuesta reabierta.")
   })
 }
-function pollPrompt() {
-  if (!pollCanVote() || POLL.mine) return
-  try { if (sessionStorage.getItem("ppvPollLater") === P.SEASON.id) return } catch {}
-  const m = modal(`<div class="label">Encuesta de la liga</div><h2>¿Quién armó el mejor <em>draft</em>?</h2>
-    <p>Vota por el mejor y el peor draft de la temporada. Los resultados quedan publicados en la pestaña de Draft.</p>${pollForm(true)}
-    <button type="button" class="btn ghost sm poll-later">Votar después</button>`, "var(--volt)")
-  pollWire(m.el, () => m.close())
-  m.el.querySelector(".poll-later").onclick = () => { try { sessionStorage.setItem("ppvPollLater", P.SEASON.id) } catch {}; m.close() }
+// Panel del trainer: la encuesta aparece hasta que el equipo vota
+function renderPollMine() {
+  let sec = document.getElementById("minePoll")
+  if (!pollCanVote()) { if (sec) sec.remove(); return }
+  if (!sec) {
+    const host = document.querySelector("#page-mi-equipo .s-body"); if (!host) return
+    sec = document.createElement("section"); sec.id = "minePoll"; sec.className = "poll-sec"; host.prepend(sec)
+  }
+  sec.innerHTML = `<div class="sec-head"><div><div class="label">Encuesta de la liga · tu voto cuenta</div><h2>¿Quién armó el mejor <em>draft</em>?</h2></div></div>
+    <div class="poll-open">${pollForm()}</div>`
+  pollWire(sec)
 }
 async function draftPoll() {
   if (!P.RULES.draft_poll) return
-  await pollLoad(); renderPoll()
-  if (!["#login", "#admin"].includes(location.hash)) setTimeout(pollPrompt, 1200)
+  await pollLoad(); renderPoll(); renderPollMine()
 }
 // calendario con revelado semanal: aviso en Matches con la siguiente fecha
 function revealNote() {
