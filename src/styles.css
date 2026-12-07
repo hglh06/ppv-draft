@@ -2029,3 +2029,6 @@ img.boxi,img.spr,.dx-spr,.db-spr{image-rendering:pixelated}
 .mr-tx b{font-family:var(--f-display);font-weight:900;text-transform:uppercase;font-size:1.15rem;line-height:1.05}
 .mr-tx span{color:var(--chalk);font-size:.9rem}
 .mr-tx small{color:var(--mute);font-family:var(--f-label);text-transform:uppercase;letter-spacing:.05em;font-size:.72rem}
+/* sprite animado: sin el saltito (ya se mueve solo) */
+img.anim-on{animation:none !important;image-rendering:pixelated}
+img[data-anim-on]:not(.anim-none){animation:none !important}
