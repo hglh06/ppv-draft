@@ -1586,7 +1586,9 @@ const canPick=()=>!!PPV.USER&&!PPV.IS_ARCHIVE&&(PPV.PERMS.includes("all")||PPV.P
 /* lock in: se eligen los picks de la semana (borrador local) y se fijan de una vez antes del jueves */
 const PD_KEY="ppv-pdraft-"+(PPV.SEASON&&PPV.SEASON.id);let PDRAFT={};try{PDRAFT=JSON.parse(localStorage.getItem(PD_KEY)||"{}")||{};}catch(e){PDRAFT={};}
 const pdSave=()=>{try{localStorage.setItem(PD_KEY,JSON.stringify(PDRAFT));}catch(e){}};
-const prLocked=w=>!!(PPV.PRED_LOCKS&&PPV.PRED_LOCKS[w]);
+// una semana esta fijada si hay lock in registrado o si ya hay pronosticos guardados (solo se guardan con lock in)
+const prWeekPicks=w=>(PPV.PENDING||[]).filter(p=>p.w===w&&MYPICK[p.id]).length+MATCHES.filter(m=>m.w===w&&MYPICK[m.id]).length;
+const prLocked=w=>!!((PPV.PRED_LOCKS&&PPV.PRED_LOCKS[w])||prWeekPicks(w)>0);
 const prDeadline=w=>PPV.predDeadline?PPV.predDeadline(w):null;
 const prClosed=w=>{const d=prDeadline(w);return !!d&&d<=new Date();};
 const prEditable=w=>canPick()&&!prLocked(w)&&!prClosed(w);
@@ -1598,7 +1600,7 @@ function prOpen(p){if(prOwn(p)){const opt=ti=>{const t=TEAMS[ti];return `<button
   const opt=(s,ti)=>{const t=TEAMS[ti];return `<button type="button" class="pr-opt ${pk===s?"on":""}" data-pid="${p.id}" data-ps="${s}" aria-pressed="${pk===s}" style="--c:${CONF[t.c].v}" ${dis}>${crest(t)}<span class="full">${esc(t.n)}</span><span class="short">#${t.ab}</span></button>`;};
   return `<article class="pr ${!ed&&prLocked(p.w)?"locked":""}">${opt("a",p.a)}<span class="pr-vs">${!ed&&prLocked(p.w)?"🔒":"VS"}</span>${opt("b",p.b)}</article>`;}
 function prLockBar(w,open){open=open.filter(p=>!prOwn(p));if(!open.length||!PPV.USER||PPV.IS_ARCHIVE)return "";const d=prDeadline(w);
-  if(prLocked(w)){const l=PPV.PRED_LOCKS[w];return `<div class="pr-lock done"><span class="pr-lk-ic">🔒</span><div><b>Lock in hecho</b><span>${l.picks} ${l.picks===1?"pronóstico fijado":"pronósticos fijados"}${l.locked_at?` · ${esc(prFmt(new Date(l.locked_at)))}`:""}</span></div></div>`;}
+  if(prLocked(w)){const l=(PPV.PRED_LOCKS&&PPV.PRED_LOCKS[w])||{picks:prWeekPicks(w),locked_at:null};return `<div class="pr-lock done"><span class="pr-lk-ic">🔒</span><div><b>Lock in hecho</b><span>${l.picks} ${l.picks===1?"pronóstico fijado":"pronósticos fijados"}${l.locked_at?` · ${esc(prFmt(new Date(l.locked_at)))}`:""}</span></div></div>`;}
   if(prClosed(w))return `<div class="pr-lock closed"><span class="pr-lk-ic">⏱</span><div><b>Pronósticos cerrados</b><span>Cerraron el ${esc(prFmt(d))} y no hiciste lock in esta semana.</span></div></div>`;
   if(!canPick())return "";
   const n=open.filter(p=>PDRAFT[p.id]).length;
@@ -1643,6 +1645,7 @@ document.getElementById("prBody").addEventListener("click",async e=>{
   if(PDRAFT[id]===o.dataset.ps)delete PDRAFT[id];else PDRAFT[id]=o.dataset.ps;pdSave();renderPicks();
   const nb=document.querySelector(`#prBody [data-pid="${id}"][data-ps="${o.dataset.ps}"]`);if(nb)nb.focus();});
 safe(()=>renderPicks(),"renderPicks");
+window.__renderPicks=()=>safe(()=>renderPicks(),"renderPicks");window.__MYPICK=MYPICK;
 
 /* ---------- buscador global ---------- */
 const srch=document.getElementById("srch"),srchQ=document.getElementById("srchQ"),srchRes=document.getElementById("srchRes");

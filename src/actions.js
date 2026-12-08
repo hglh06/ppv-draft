@@ -820,7 +820,7 @@ export function afterApp(ppv) {
     const rv = e.target.closest("[data-revive]"); if (rv) useRevive(rv.dataset.revive)
     if (e.target.closest("[data-editprof]")) openProfileEdit() })
   safeRun(loadMyProfileReq)
-  safeRun(mineExtras); safeRun(draftRoom); safeRun(renderPosts); safeRun(revealNote); safeRun(emporioNotice); safeRun(predCoinsNote); safeRun(predPendingCard); safeRun(draftPoll); safeRun(hofRecords)
+  safeRun(mineExtras); safeRun(draftRoom); safeRun(renderPosts); safeRun(revealNote); safeRun(emporioNotice); safeRun(predCoinsNote); safeRun(predPendingCard); safeRun(draftPoll); safeRun(hofRecords); safeRun(predRefresh)
   if (["#login", "#admin", "#temporadas", "#emporio", "#reglas"].includes(location.hash)) window.PPV_ROUTE?.()
 }
 
@@ -883,6 +883,22 @@ async function hofRecords() {
     rec('<span class="crest" style="--sz:52px;--h1:hsl(45 90% 55%);--h2:hsl(35 90% 40%)">2-0</span>', "Series 2-0", "Ganadas sin perder un juego", sweeps, ""),
     rec('<span class="crest" style="--sz:52px;--h1:hsl(200 80% 55%);--h2:hsl(220 80% 40%)">3</span>', "Series a 3 juegos", "Las más peleadas", threes, "")
   ].join("")
+}
+
+// pronosticos: volver a leer mis lock ins y mis picks (por si la carga inicial no los trajo)
+async function predRefresh() {
+  if (!P.USER || P.IS_ARCHIVE) return
+  const sid = P.SEASON.id
+  const [lq, pq] = await Promise.all([
+    supabase.from("prediction_locks").select("week,picks,locked_at").eq("season_id", sid).eq("user_id", P.USER.id),
+    supabase.from("predictions").select("match_id,pick").eq("season_id", sid).eq("user_id", P.USER.id)
+  ])
+  let changed = false
+  P.PRED_LOCKS = P.PRED_LOCKS || {}
+  ;(lq.data || []).forEach(l => { if (!P.PRED_LOCKS[l.week]) { P.PRED_LOCKS[l.week] = l; changed = true } })
+  const mp = window.__MYPICK
+  if (mp) (pq.data || []).forEach(x => { if (mp[x.match_id] !== x.pick) { mp[x.match_id] = x.pick; changed = true } })
+  if (changed) { window.__renderPicks?.(); predPendingCard() }
 }
 // ---------------- encuesta: mejor y peor draft ----------------
 // Un voto por equipo desde el Panel del trainer; nadie ve el avance. Los resultados se publican
