@@ -410,10 +410,11 @@ function renderProfile(ti){
     const won=m.ga>m.gb,o=TEAMS[m.b];
     return `<div class="wk ${won?"w":"l"}" title="vs ${esc(o.n)}"><span class="label">Sem ${w}</span><span class="r">${won?"W":"L"}</span><a class="op" href="#team-${slug(o)}"><span class="full">${esc(o.n)}</span><span class="short">#${o.ab}</span></a><span class="s num">${m.ga}-${m.gb}</span></div>`;
   }).join("");
+  const cardName=id=>((PPV.CARD_DEFS||[]).find(c=>c.id===id)||{}).name||id;
   const pk=r=>{
     const [n,cost,types,ab,obt,g,k,d]=r,shiny=!!r[10],ts=types.split("/"),c1=TYPE[ts[0]][1],c2=TYPE[ts[1]||ts[0]][1];
     return `<article class="pk ${r===mvp?"star":""}" data-mon="${esc(n)}" style="--t1:${c1};--t2:${c2}">${r===mvp?`<span class="tag">MVP del equipo</span>`:""}
-      <div class="hd"><div><h3>${getNick(ti,n)?esc(getNick(ti,n)):esc(n)}</h3>${getNick(ti,n)?`<span class="species">${esc(n)}</span>`:""}<div class="cost num">${cost}<small>pts de draft</small></div>${shiny?SHINY_TAG:""}</div>${shiny?sprShiny(n):spr(n)}</div>
+      <div class="hd"><div><h3>${getNick(ti,n)?esc(getNick(ti,n)):esc(n)}</h3>${getNick(ti,n)?`<span class="species">${esc(n)}</span>`:""}<div class="cost num">${r[11]?`<s class="cost-old">${cost+r[11]}</s>`:""}${cost}<small>pts${r[11]?"":" de draft"}</small></div>${r[12]?`<span class="card-tag" title="Lo fichó usando la carta ${esc(cardName(r[12]))}">🃏 Fichado con ${esc(cardName(r[12]))}</span>`:""}${shiny?SHINY_TAG:""}</div>${shiny?sprShiny(n):spr(n)}</div>
       <div class="types">${ts.map(x=>`<span class="ty" style="--tc:${TYPE[x][1]}"><i>${TYPE[x][0]}</i></span>`).join("")}</div>
       <p class="ab">${esc(ab)}</p>${ti===ME?`<div class="pk-acts"><button type="button" class="nick-btn" data-nick="${esc(n)}">✎ ${getNick(ti,n)?"Editar apodo":"Poner apodo"}</button><button type="button" class="rel-btn" data-release="${esc(n)}">Soltar</button></div>`:""}
       <div class="gkd"><div><b class="num">${g}</b><span>Partidas</span></div><div><b class="num">${k}</b><span>Kills</span></div><div><b class="num">${d}</b><span>Deaths</span></div><div><b class="num">${d?(k/d).toFixed(2):k?"∞":"—"}</b><span data-tip="kd">K/D</span></div></div>
@@ -663,7 +664,7 @@ function renderDraft(){
     <tbody>${DRAFT_ORDER.map((ti,ci)=>{const T=TEAMS[ti];return `<tr class="${ti===ME?"mine":""}" style="--c:${CONF[T.c].v}"><th class="tm" scope="row"><a href="#team-${slug(T)}"><span class="dpos num">${ci+1}</span>${crest(T)}<span class="tn"><b class="ab">#${T.ab}</b><small>${esc(T.n)}</small></span>${ti===ME?'<span class="you">Tu</span>':""}</a></th>${DRAFT_ROUNDS.map((row,ri)=>{const n=row[ci];return `<td><div class="${n?"":"empty"}">${n?`${(PPV.DRAFT_SHINY||{})[(ri+1)+"|"+ti]?sprShiny(n,"db-spr"):box(n,"db-spr")}<b>${esc(n)}${(PPV.DRAFT_SHINY||{})[(ri+1)+"|"+ti]?' <i class="shiny-star" title="Repetido: copia shiny">✦</i>':""}</b><small>${PTS[n]??"?"} pts · ${ri+1}.${pickNo(ri,ci)}</small>`:`<b>Sin pick</b><small>${ri+1}.${pickNo(ri,ci)}</small>`}</div></td>`;}).join("")}</tr>`;}).join("")}</tbody></table>`;
   // free agency
   const free=POOL.filter(p=>dxFree(p[0])&&!ownersOf(p[0]).includes(ME)).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
-  const left=MAXP-PROFILES[ME][5].reduce((s,r)=>s+r[1],0);
+  const left=(TEAMS[ME]?.maxp||MAXP)-PROFILES[ME][5].reduce((s,r)=>s+r[1],0);
   document.getElementById("drFaNote").innerHTML=`<span>Te quedan <b>${left} pts</b> de presupuesto.</span><span>${left>0?"Puedes fichar Pokemon que cuesten hasta "+left+" pts.":"Para fichar a alguien tendrias que liberar primero a un Pokemon de tu roster."}</span>`;
   PPV.hooks.renderFA?PPV.hooks.renderFA(free.map(p=>({n:p[0],pts:p[1],cost:nextCost(p[0]),copy:ownersOf(p[0]).length>0}))):document.getElementById("drFa").innerHTML=`<thead><tr><th>Pokemon</th><th>Tipos</th><th>Costo</th><th></th></tr></thead><tbody>${free.map(p=>`<tr><td><span class="fa-n">${box(p[0],"")}${esc(p[0])}</span></td><td><div class="types">${p[2].split("/").map(x=>`<span class="ty" style="--tc:${TYPE[x][1]}"><i>${TYPE[x][0]}</i></span>`).join("")}</div></td><td class="pts num">${nextCost(p[0])}${ownersOf(p[0]).length?`<small> copia ${ownersOf(p[0]).length+1}</small>`:""}</td><td><button type="button" class="fa-btn" data-fa="${esc(p[0])}">Solicitar</button></td></tr>`).join("")}</tbody>`;
   document.getElementById("drFaCount").textContent=`${free.length} Pokemon libres`;
@@ -737,7 +738,7 @@ function playoffRun(ti){
 }
 function renderMine(){
   const t=TEAMS[ME],C=CONF[t.c].v,[coach,title,draftPts,fa]=PROFILES[ME],run=playoffRun(ME);
-  const left=MAXP-ROSTER(ME).reduce((s,r)=>s+r[1],0);
+  const left=(TEAMS[ME]?.maxp||MAXP)-ROSTER(ME).reduce((s,r)=>s+r[1],0);
   const lastOpp=run&&run.opp!=null?run.opp:null;
   document.getElementById("page-mi-equipo").innerHTML=`
   <section class="p-hero mine-hero" style="--c:${C}">
@@ -1514,7 +1515,7 @@ function TX(){if(_tx)return _tx;
   const I={};TEAMS.forEach((t,i)=>{I[t.id]=i;});const L=v=>Array.isArray(v)?v:[];
   const ok=(PPV.TX||[]).filter(x=>x.status==="approved"&&I[x.team_a]!=null).sort((x,y)=>new Date(y.approved_at||y.created_at)-new Date(x.approved_at||x.created_at));
   const trades=ok.filter(x=>x.type==="trade"&&I[x.team_b]!=null).map(x=>({a:I[x.team_a],b:I[x.team_b],ab:L(x.give),ba:L(x.receive),at:x.approved_at||x.created_at}));
-  const fas=ok.filter(x=>x.type==="free_agent").map(x=>({ti:I[x.team_a],inn:L(x.receive),out:L(x.give),at:x.approved_at||x.created_at}));
+  const fas=ok.filter(x=>x.type==="free_agent").map(x=>({ti:I[x.team_a],inn:L(x.receive),out:L(x.give),at:x.approved_at||x.created_at,card:x.card_id||null}));
   return _tx={trades,fas};}
 const txDate=at=>{if(!at)return "";const d=new Date(at);return isNaN(d)?"":d.toLocaleString("es-MX",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});};
 const txMon=(n,cls)=>`<div class="tx-mon ${cls}"><i>${cls==="in"?"+":"−"}</i>${box(n,"")}<span>${esc(n)}</span></div>`;
@@ -1523,7 +1524,7 @@ function txTrade(x){const A=TEAMS[x.a],B=TEAMS[x.b];
   const side=(t,gets)=>`<div class="tx-side" style="--c:${CONF[t.c].v}">${txHead(t)}<small>Recibe</small>${gets.length?gets.map(n=>txMon(n,"in")).join(""):'<p class="tx-empty">Sin contraparte directa</p>'}</div>`;
   return `<article class="tx"><div class="tx-top"><span class="tx-kind">Trade</span><span class="tx-date">${txDate(x.at)}</span></div><div class="tx-sides">${side(A,x.ba)}<span class="tx-arrow" aria-hidden="true">⇄</span>${side(B,x.ab)}</div></article>`;}
 function txFa(x){const t=TEAMS[x.ti];
-  return `<article class="tx"><div class="tx-top"><span class="tx-kind k-fa">${x.inn.length?"Free agency":"Liberado"}</span><span class="tx-date">${txDate(x.at)}</span></div><div class="tx-side" style="--c:${CONF[t.c].v}">${txHead(t)}${x.inn.length?`<small>Ficha</small>${x.inn.map(n=>txMon(n,"in")).join("")}`:""}${x.out.length?`<small>Libera</small>${x.out.map(n=>txMon(n,"out")).join("")}`:""}</div></article>`;}
+  return `<article class="tx"><div class="tx-top"><span class="tx-kind k-fa">${x.inn.length?"Free agency":"Liberado"}</span>${x.card?`<span class="tx-card">🃏 ${esc(((PPV.CARD_DEFS||[]).find(c=>c.id===x.card)||{}).name||x.card)}</span>`:""}<span class="tx-date">${txDate(x.at)}</span></div><div class="tx-side" style="--c:${CONF[t.c].v}">${txHead(t)}${x.inn.length?`<small>Ficha</small>${x.inn.map(n=>txMon(n,"in")).join("")}`:""}${x.out.length?`<small>Libera</small>${x.out.map(n=>txMon(n,"out")).join("")}`:""}</div></article>`;}
 function txTeamHTML(ti){const {trades,fas}=TX(),tr=trades.filter(x=>x.a===ti||x.b===ti),fa=fas.filter(x=>x.ti===ti);if(!tr.length&&!fa.length)return "";
   return `<section><div class="sec-head"><div><div class="label">${tr.length} ${tr.length===1?"trade":"trades"}${fa.length?" · free agency":""} desde el draft</div><h2>Trades y <em>fichajes</em></h2></div><a class="link" href="#draft" data-goto="txSec">Ver todo el mercado</a></div><div class="tx-g">${tr.map(txTrade).join("")}${fa.map(txFa).join("")}</div></section>`;}
 let txF="all";

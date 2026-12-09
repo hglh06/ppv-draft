@@ -161,10 +161,15 @@ export async function renderAdmin(P, ui) {
   const faUsed = Object.fromEntries((wQ.data || []).map(w => [w.team_id, w.fa_used || 0]))
   const tPts = {}, tCnt = {}; (rosQ.data || []).forEach(r => { tPts[r.team_id] = (tPts[r.team_id] || 0) + (r.points_paid || 0); tCnt[r.team_id] = (tCnt[r.team_id] || 0) + 1 })
   const waiting = waitQ.data || []
-  const teamState = id => `${tPts[id] || 0}/${settings.max_points ?? "?"} pts · ${tCnt[id] || 0}/${settings.roster_size ?? "?"} Pokemon · FA ${faUsed[id] ?? 0}/${settings.max_fa ?? "?"}`
+  const maxpOf = id => (settings.max_points ?? 0) + (st.find(x => x.team_id === id)?.points_bonus || 0)
+  const teamState = id => `${tPts[id] || 0}/${settings.max_points == null ? "?" : maxpOf(id)} pts · ${tCnt[id] || 0}/${settings.roster_size ?? "?"} Pokemon · FA ${faUsed[id] ?? 0}/${settings.max_fa ?? "?"}`
   const tname = id => st.find(x => x.team_id === id)?.display_name || teams.find(t => t.id === id)?.name || "?"
   const fail = e => toast(e.message || String(e))
   const reload = () => renderAdmin(P, ui)
+  // carta usada en una solicitud de FA (la ve el comisionado antes de aprobar)
+  const CARD_NOTE = { "rebaja": "el Pokemon cuesta 1 punto menos", "rebaja-doble": "el Pokemon cuesta 2 puntos menos", "fichaje-tardio": "se puede aprobar aunque este fuera de horario", "fichaje-sin-castigo": "el equipo no baja al final de waivers", "repetido-extra": "puede pasar el limite de repetidos y el repetido cuesta lo normal" }
+  const cardPill = t => { if (!t.card_id) return ""; const d = (P.CARD_DEFS || []).find(c => c.id === t.card_id)
+    return `<span class="pill adm-card" title="${esc(d?.effect || "")}">🃏 Usa ${esc(d?.name || t.card_id)}: ${esc(CARD_NOTE[t.card_id] || d?.effect || "")}</span>` }
 
   const TABS = [["pend", "Pendientes", reports.length + txs.length + profReqs.length], ["season", "Temporada"], ["rules", "Reglas y puntos"], ["teams", "Conferencias y equipos"], ["pool", "Pool y precios"], ["draft", "Draft"], ["cal", "Calendario"], ["cards", "Emporio"], ["roles", "Roles y usuarios"], ["content", "Contenido"]].filter(([k]) => allowed.includes(k))
   const tabs = el.querySelector("#admTabs")
@@ -198,7 +203,7 @@ export async function renderAdmin(P, ui) {
         <div class="acts" style="margin:0 0 12px"><span class="label">Orden actual:</span>${Object.entries(wpos).sort((a, b) => a[1] - b[1]).map(([id, p]) => `<span class="pill">#${p} ${esc(tname(id))}</span>`).join(" ") || '<span class="pill">Sin orden (se crea al exportar el draft)</span>'}</div>
         ${groups.map(([mon, l], gi) => `<div class="q-item"><header><span class="pill warn">${gi + 1}</span><b>${esc(mon)}</b><span class="pill">${l.length} solicitud(es)</span></header>
         ${l.map((t, k) => `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;${k ? "opacity:.75" : ""}"><span class="pill ${k ? "" : "ok"}">Waiver #${wpos[t.team_a] ?? "?"}</span><b>${esc(tname(t.team_a))}</b>
-          <span class="mons">suelta: ${esc((t.give || []).join(", ") || "nadie")} · ${teamState(t.team_a)}</span>
+          <span class="mons">suelta: ${esc((t.give || []).join(", ") || "nadie")} · ${teamState(t.team_a)}</span>${cardPill(t)}
           <button class="btn sm" data-at="${t.id}">Aprobar</button><button class="btn ghost sm" data-rt="${t.id}">Rechazar</button></div>`).join("")}</div>`).join("") || "<p>No hay solicitudes.</p>"}</div>
       <div class="card-a"><h3>Trades (${tr.length})</h3>${tr.map(t => `<div class="q-item"><header><b>${esc(tname(t.team_a))} ⇄ ${esc(tname(t.team_b))}</b></header>
         <div class="mons">${esc(tname(t.team_a))} da: ${esc((t.give || []).join(", "))}</div><div class="mons">${esc(tname(t.team_b))} da: ${esc((t.receive || []).join(", "))}</div>

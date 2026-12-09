@@ -184,6 +184,14 @@ function applyFilter(root) {
   const cnt = root.querySelector("#empCount"); if (cnt) cnt.textContent = `${n} carta${n === 1 ? "" : "s"}`
 }
 
+// boton de cada carta en la mano
+function handBtn(c) {
+  const pend = (P.TX || []).find(t => t.card_hand_id === c.hand_id && t.status === "pending_admin")
+  if (pend) return `<span class="pill warn" title="Si el comisionado la rechaza o la echas para atrás, regresa a tu mano">En tu solicitud de FA (${esc((pend.receive || []).join(", ") || "—")})</span>`
+  if (FA_CARDS.includes(c.card_id)) return `<button type="button" class="btn sm" data-use="${c.hand_id}" title="Se usa al pedir un cambio con free agency">Usar al fichar</button>`
+  if (c.card_id === "mezclar") return `<span class="pill">Próximamente</span>`
+  return `<button type="button" class="btn sm" data-use="${c.hand_id}">Usar en J${Math.max(nextWeek(), P.WEEK_NOW || 1)}</button>`
+}
 export function renderEmporio() {
   const el = document.getElementById("page-emporio"); if (!el) return
   const R = P.RULES, me = P.TEAMS[P.ME], hand = myHand(), max = R.cards_max_hand || 3
@@ -216,7 +224,7 @@ export function renderEmporio() {
         <div class="emp-prods">${products}</div></section>
       ${R.rest_enabled || R.revive_price != null || slotLocked() ? reviveSec(me) : ""}
       ${me && (hand.length || myUsed().length) ? `<section class="emp-sec"><div class="emp-sec-h"><h2>Tu mano</h2><span class="label">Usa 1 por jornada · todos la verán</span></div>
-        <div class="emp-hand">${hand.map(c => `<div class="hand-c">${cardFace(def(c.card_id))}<button type="button" class="btn sm" data-use="${c.hand_id}">Usar en J${nextWeek()}</button></div>`).join("")}
+        <div class="emp-hand">${hand.map(c => `<div class="hand-c">${cardFace(def(c.card_id))}${handBtn(c)}</div>`).join("")}
         ${myUsed().sort((a, b) => b.used_week - a.used_week).slice(0, 4).map(c => `<div class="hand-c used">${cardFace(def(c.card_id))}<span class="label">Usada en J${c.used_week}</span></div>`).join("")}</div></section>` : ""}
       ${inPlay.length ? `<section class="emp-sec"><div class="emp-sec-h"><h2>En juego · Jornada ${inPlayWeek}</h2></div>
         <div class="emp-cards">${inPlay.map(c => { const t = teamOf(c.team_id); return `<div class="cb-item">${cardFace(def(c.card_id))}<a href="#team-${slug(t)}">${t ? window.__crest(t) : ""}<span>${esc(t?.n || "?")}</span></a></div>` }).join("")}</div></section>` : ""}
@@ -317,11 +325,31 @@ async function buy(cat, tier) {
   } catch (err) { m.close(); ui.toast(err.message || String(err)) }
 }
 
+// cartas que se juegan al pedir un cambio con free agency (en Trades), no desde la mano
+export const FA_CARDS = ["rebaja", "rebaja-doble", "fichaje-tardio", "fichaje-sin-castigo", "repetido-extra"]
+export const askConfirm = (...a) => askBuy(...a)
+export const cardDef = id => def(id)
+// lo que pasa al usarla (para el aviso de confirmacion)
+const USE_NOTE = {
+  "primero-fila": "Pasas a ser el #1 en el orden de waivers en cuanto la uses.",
+  "presupuesto-5": "Tu tope de puntos sube 5 para el resto de la temporada.",
+  "semana-sin-velocidad": "Nadie podrá hacer trades ni cambios con free agency esa jornada.",
+  "cts-para-todos": "Esa jornada nadie sube team sheet: se juega con CTS para todos.",
+  "semana-singles": "Todas las series de esa jornada se juegan y reportan al mejor de 1."
+}
 async function useCard(handId) {
   const c = P.CARD_TABLE.find(x => x.hand_id === handId); const d = c && def(c.card_id); if (!d) return
-  const w = nextWeek(), cc = CATS[d.category]?.color
-  const a = await askBuy({ color: cc, kicker: "Usar carta", title: d.name, ok: "Usar carta",
-    html: `<div class="emp-ask-row"><div class="emp-ask-pack">${cardFace(d)}</div><div><p>Solo puedes usar <b>1 carta por jornada</b> y todos la verán.</p></div></div>`,
+  const cc = CATS[d.category]?.color
+  if (FA_CARDS.includes(d.id)) {
+    const a = await askBuy({ color: cc, kicker: "Carta de fichaje", title: d.name, ok: "Ir a Trades",
+      html: `<div class="emp-ask-row"><div class="emp-ask-pack">${cardFace(d)}</div><div><p>Esta carta se usa <b>al pedir un cambio con free agency</b>: en Trades elige al Pokémon que quieres y en la solicitud te preguntará si quieres usar <b>${esc(d.name)}</b>.</p><p class="hint">Si el comisionado rechaza la solicitud o la echas para atrás, la carta regresa a tu mano.</p></div></div>` })
+    if (!a) return
+    a.modal.close(); location.hash = "#trades"; return
+  }
+  if (d.id === "mezclar") return ui.toast("Mezclar todavía no se puede usar: la estamos programando.")
+  const w = Math.max(nextWeek(), P.WEEK_NOW || 1)
+  const a = await askBuy({ color: cc, kicker: "Usar carta", title: `¿Seguro que quieres usar ${esc(d.name)}?`, ok: "Sí, usarla",
+    html: `<div class="emp-ask-row"><div class="emp-ask-pack">${cardFace(d)}</div><div>${USE_NOTE[d.id] ? `<p><b>${USE_NOTE[d.id]}</b></p>` : ""}<p>Solo puedes usar <b>1 carta por jornada</b>, no se puede deshacer y <b>a toda la liga le va a aparecer</b> que la usaste.</p></div></div>`,
     input: { label: "Jornada", value: w } })
   if (!a) return
   a.modal.close()
@@ -329,9 +357,32 @@ async function useCard(handId) {
   try {
     await rpc("use_card", { p_hand: handId, p_week: wk })
     Object.assign(c, { status: "used", used_week: wk, used_at: new Date().toISOString() })
-    ui.toast(`Usaste ${d.name} en la jornada ${wk}. Avísale a tu rival${d.category === "chaos" ? " y a la liga" : ""}.`)
+    markSeen(handId)
+    if (d.id === "presupuesto-5") { const t = P.TEAMS[P.ME]; if (t) { t.maxp = (t.maxp || P.RULES.max_points) + 5; t.bonus = (t.bonus || 0) + 5 } }
+    if (d.id === "primero-fila") { const me = myTeamId(), mine = (P.WAIVERS || []).find(x => x.team_id === me); if (mine) { (P.WAIVERS || []).forEach(x => { if (x.position < mine.position) x.position++ }); mine.position = 1 } }
+    ui.toast(`Usaste ${d.name} en la jornada ${wk}. Ya le aparece a toda la liga.`)
     renderEmporio()
   } catch (err) { ui.toast(err.message || String(err)) }
+}
+
+// ---------- aviso a toda la liga cuando alguien usa una carta ----------
+const SEEN_KEY = "ppvCardsSeen"
+const seenSet = () => { try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || "[]")) } catch (e) { return new Set() } }
+function markSeen(...ids) { try { const s = seenSet(); ids.forEach(i => s.add(i)); localStorage.setItem(SEEN_KEY, JSON.stringify([...s].slice(-400))) } catch (e) { } }
+export function cardAnnounce() {
+  if (!P.RULES.cards_enabled || P.IS_ARCHIVE) return
+  const seen = seenSet(), me = myTeamId(), since = Date.now() - 8 * 864e5
+  const fresh = P.CARD_TABLE.filter(c => c.status === "used" && c.card_id && c.used_at && new Date(c.used_at).getTime() > since && !seen.has(c.hand_id))
+  const show = fresh.filter(c => c.team_id !== me)
+  if (!show.length) { if (fresh.length) markSeen(...fresh.map(c => c.hand_id)); return }
+  show.sort((a, b) => new Date(b.used_at) - new Date(a.used_at))
+  const m = ui.modal(`<div class="card-ann"><div class="label">Emporio · cartas usadas</div><h2>${show.length === 1 ? "Alguien usó una carta" : `Se usaron ${show.length} cartas`}</h2>
+    <div class="ca-list">${show.map(c => { const d = def(c.card_id), t = teamOf(c.team_id)
+      return `<div class="ca-it"><div class="ca-card">${cardFace(d)}</div><div class="ca-tx"><span class="label">${esc(CATS[d?.category]?.name || "Carta")} · Jornada ${c.used_week}</span><b>${esc(t?.n || "Un equipo")} usó ${esc(d?.name || "")}</b><p>${esc(d?.effect || "")}</p>${USE_NOTE[c.card_id] && d?.category === "chaos" ? `<p class="ca-hint">${USE_NOTE[c.card_id]}</p>` : ""}</div></div>` }).join("")}</div>
+    <div class="acts"><button type="button" class="btn" id="caOk">Enterado</button><a class="btn ghost" href="#emporio" id="caGo">Ver Emporio</a></div></div>`, CATS[def(show[0].card_id)?.category]?.color)
+  markSeen(...fresh.map(c => c.hand_id))
+  m.el.querySelector("#caOk").onclick = () => m.close()
+  m.el.querySelector("#caGo").onclick = () => m.close()
 }
 
 export function setupCards(ppv, tools) {
@@ -376,10 +427,11 @@ export function setupCards(ppv, tools) {
 // aviso en Home cuando hay cartas de Caos en juego (afectan a todos)
 export function emporioNotice() {
   if (!P.RULES.cards_enabled || P.IS_ARCHIVE) return
-  const w = weekInPlay(), chaos = P.CARD_TABLE.filter(c => c.status === "used" && c.used_week === w && c.category === "chaos")
-  if (!chaos.length) return
+  const w = Math.max(weekInPlay(), P.WEEK_NOW || 0)
+  const used = P.CARD_TABLE.filter(c => c.status === "used" && c.used_week === w && c.card_id).sort((a, b) => (b.category === "chaos") - (a.category === "chaos"))
+  if (!used.length) return
   const host = document.querySelector("#page-home .s-body") || document.getElementById("page-home"); if (!host || host.querySelector(".chaos-note")) return
   const n = document.createElement("a"); n.className = "chaos-note"; n.href = "#emporio"
-  n.innerHTML = `<span class="label">Caos · Jornada ${w}</span>${chaos.map(c => { const d = def(c.card_id), t = teamOf(c.team_id); return `<b>${esc(d?.name)}</b><span>${esc(d?.effect)} <i>— la jugó ${esc(t?.n || "?")}</i></span>` }).join("")}`
+  n.innerHTML = `<span class="label">Cartas en juego · Jornada ${w}</span>${used.map(c => { const d = def(c.card_id), t = teamOf(c.team_id); return `<b>${c.category === "chaos" ? "⚠ " : "🃏 "}${esc(d?.name)}</b><span>${esc(d?.effect)} <i>— la jugó ${esc(t?.n || "?")}</i></span>` }).join("")}`
   host.prepend(n)
 }

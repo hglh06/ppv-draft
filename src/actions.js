@@ -2,7 +2,7 @@
 // sala del draft, archivo de temporadas y mecanica de escape.
 import { supabase, rpc } from "./supabase.js"
 import { renderAdmin } from "./admin.js"
-import { setupCards, renderEmporio, emporioNotice, draftSlots, slotLocked, rosterCap } from "./emporio.js"
+import { setupCards, renderEmporio, emporioNotice, cardAnnounce, draftSlots, slotLocked, rosterCap, FA_CARDS, askConfirm, cardDef, cardFace } from "./emporio.js"
 import { renderRules, setupRules } from "./reglas.js"
 import { loadSeason } from "./data.js"
 
@@ -79,10 +79,12 @@ async function logout() { await supabase.auth.signOut(); location.hash = "#home"
 
 // ---------------- team sheets: subir, plazo y "Listo para jugar" ----------------
 const fmtDL = d => d ? new Date(d).toLocaleString("es-MX", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/Mexico_City" }) : "sin plazo"
+const chaosOn = (w, id) => !!P.CHAOS && !!w && P.CHAOS(w).has(id)
 function sheetBtn(p) {
   if (!P.RULES.sheets_enabled || P.IS_ARCHIVE || !p.id) return ""
   const mine = (p.a === P.ME || p.b === P.ME) && can("team.play")
   if (!mine && !can("results.approve")) return ""
+  if (chaosOn(p.w, "cts-para-todos")) return `<span class="pill warn" title="Carta de caos: esta jornada nadie sube team sheet">CTS para todos</span>`
   return `<button type="button" class="btn ghost sm" data-sheet="${p.id}">${mine ? "Mi team sheet" : "Team sheets"}</button>`
 }
 async function signed(path) {
@@ -206,7 +208,7 @@ const slugT = t => t.n.toLowerCase().replace(/\s+/g, "-")
 
 function openReport(matchId) {
   const p = P.PENDING.find(x => x.id === matchId); if (!p) return
-  const A = team(p.a), B = team(p.b), BO = P.RULES.best_of || 3
+  const BO1 = chaosOn(p.w, "semana-singles"), A = team(p.a), B = team(p.b), BO = BO1 ? 1 : (P.RULES.best_of || 3)
   const sideTbl = (ti, key) => {
     const mons = roster(ti).map(r => r[0])
     const tid = team(ti).id, rests = P.RULES.rest_enabled ? (P.RESTS || []).filter(x => x.team_id === tid && x.resting) : []
@@ -217,7 +219,7 @@ function openReport(matchId) {
       <tbody>${mons.map(n => { const d = off(n) ? " disabled" : ""; return `<tr${d ? ' class="resting" title="Esta descansando: no puede jugar esta serie"' : ""}><td>${esc(n)}${d ? ' <span class="pill warn">Descansa</span>' : ""}</td>${Array.from({ length: BO }, (_, g) =>
         `<td class="g0"><input type="checkbox" data-s="${key}" data-n="${esc(n)}" data-g="${g}" data-f="in"${d}></td><td><input type="number" min="0" max="6" value="0" data-s="${key}" data-n="${esc(n)}" data-g="${g}" data-f="k"${d}></td><td><input type="number" min="0" max="1" value="0" data-s="${key}" data-n="${esc(n)}" data-g="${g}" data-f="d"${d}></td>`).join("")}</tr>` }).join("")}</tbody></table></div></div>`
   }
-  const m = modal(`<div class="label">Semana ${p.w} · Reportar serie</div><h2>${esc(A.n)} vs ${esc(B.n)}</h2>
+  const m = modal(`<div class="label">Semana ${p.w} · Reportar serie${BO1 ? " · al mejor de 1" : ""}</div><h2>${esc(A.n)} vs ${esc(B.n)}</h2>${BO1 ? `<p class="rp-bo1">⚠ Esta jornada se jugó la carta de caos <b>Mejor de 1</b>: la serie es a un solo juego.</p>` : ""}
     <div class="rp-grid">
       <div class="card-a"><h3>Juegos</h3><div class="rp-games">${Array.from({ length: BO }, (_, g) => `
         <div class="rp-game"><b class="rp-gn">Juego ${g + 1}</b>
@@ -263,25 +265,70 @@ function openReport(matchId) {
 }
 
 // ---------------- Free agency ----------------
+// carta de caos "Sin cambios" activa esta jornada: no hay trades ni free agency
+const noMoves = () => !!P.CHAOS && P.CHAOS(P.WEEK_NOW || 1).has("semana-sin-velocidad")
+const NO_MOVES_MSG = "Esta jornada se jugó la carta Sin cambios: nadie puede hacer trades ni cambios con free agency."
+// cartas de fichaje que tengo en la mano y no estan apartadas en otra solicitud
+function faCards() {
+  const me = myTeam(); if (!me || !P.RULES.cards_enabled) return []
+  return (P.CARD_TABLE || []).filter(c => c.team_id === me.id && c.status === "held" && FA_CARDS.includes(c.card_id)
+    && !(P.TX || []).some(t => t.card_hand_id === c.hand_id && t.status === "pending_admin"))
+}
+const CARD_FA_NOTE = { "rebaja": "Este Pokémon te cuesta 1 punto menos.", "rebaja-doble": "Este Pokémon te cuesta 2 puntos menos.", "fichaje-tardio": "El comisionado verá que la usaste y puede aprobar tu cambio aunque esté fuera de horario.", "fichaje-sin-castigo": "Al aprobarse no te vas al final del orden de waivers. Toda la liga verá que la usaste.", "repetido-extra": "Puedes pasar el límite de repetidos y este repetido cuesta lo normal (sin sobrecosto)." }
 function requestFA(name) {
   if (P.IS_ARCHIVE) return toast("Esta temporada ya termino.")
   if (P.ME < 0) { location.hash = "#login"; return toast("Inicia sesion con tu cuenta de trainer.") }
-  const mine = roster(P.ME), cost = P.COPIES[name]?.next ?? P.POINTS[name] ?? 0
+  if (noMoves()) return toast(NO_MOVES_MSG)
+  const me = myTeam(), maxp = me.maxp || P.RULES.max_points
+  const mine = roster(P.ME), cost = P.COPIES[name]?.next ?? P.POINTS[name] ?? 0, base = P.POINTS[name] ?? cost
   const used = mine.reduce((s, r) => s + r[1], 0)
   const isCopy = (P.COPIES[name]?.taken || 0) > 0, cap = P.RULES.max_copies_per_team
   const myCopies = mine.filter(r => r[10]).length
-  if (isCopy && cap != null && myCopies >= cap) return toast(`${name} ya tiene dueño: seria una copia shiny y ya tienes el maximo de repetidos (${cap}).`)
+  const atCap = isCopy && cap != null && myCopies >= cap
+  const cards = faCards().filter(c => c.card_id !== "repetido-extra" || isCopy)
+  const hasExtra = cards.some(c => c.card_id === "repetido-extra")
+  if (atCap && !hasExtra) return toast(`${name} ya tiene dueño: seria una copia shiny y ya tienes el maximo de repetidos (${cap}).`)
+  const priceWith = id => id === "rebaja" ? Math.max(0, cost - 1) : id === "rebaja-doble" ? Math.max(0, cost - 2) : id === "repetido-extra" ? base : cost
+  const cardOpts = cards.length ? `<div class="card-a fa-cards"><h3>¿Quieres usar una carta?</h3><p class="hint">Solo 1 carta por jornada. Si te rechazan o echas para atrás la solicitud, la carta regresa a tu mano.</p>
+    <div class="fa-card-opts">${atCap ? "" : `<label class="fa-copt"><input type="radio" name="faCard" value="" checked><span class="fa-copt-tx"><b>No usar carta</b><small>Cuesta ${cost} pts</small></span></label>`}
+    ${cards.map((c, i) => { const d = cardDef(c.card_id); return `<label class="fa-copt"><input type="radio" name="faCard" value="${c.hand_id}"${atCap && i === cards.findIndex(x => x.card_id === "repetido-extra") ? " checked" : ""}${atCap && c.card_id !== "repetido-extra" ? " disabled" : ""}><span class="fa-copt-card">${cardFace(d)}</span><span class="fa-copt-tx"><b>${esc(d?.name || c.card_id)}</b><small>${CARD_FA_NOTE[c.card_id] || esc(d?.effect || "")}</small>${priceWith(c.card_id) !== cost ? `<span class="fa-copt-p"><s>${cost}</s> ${priceWith(c.card_id)} pts</span>` : ""}</span></label>` }).join("")}</div>
+    ${atCap ? `<p class="hint">Ya tienes el máximo de repetidos: para fichar a ${esc(name)} necesitas usar <b>Repetido extra</b>.</p>` : ""}</div>` : ""
   const m = modal(`<div class="label">Free agency · waivers</div><h2>Fichar a ${esc(name)}${isCopy ? ' <span class="shiny-tag">✦ Shiny</span>' : ""}</h2>
-    <p>Cuesta <b>${cost} pts</b>${(P.COPIES[name]?.taken || 0) > 0 ? ` (copia ${P.COPIES[name].taken + 1} de ${P.COPIES[name].max}, con sobrecosto)` : ""}. Usas ${used}/${P.RULES.max_points} pts y tienes ${mine.length}/${rosterCap(P.TEAMS[P.ME].id)} Pokemon.${slotLocked() && rosterCap(P.TEAMS[P.ME].id) < P.RULES.roster_size ? ` <a href="#emporio">El lugar ${P.RULES.roster_size} se desbloquea en el Emporio.</a>` : ""}</p>
+    <p>Cuesta <b id="faCost">${cost} pts</b>${(P.COPIES[name]?.taken || 0) > 0 ? ` (copia ${P.COPIES[name].taken + 1} de ${P.COPIES[name].max}, con sobrecosto)` : ""}. Usas ${used}/${maxp} pts y tienes ${mine.length}/${rosterCap(me.id)} Pokemon.${slotLocked() && rosterCap(me.id) < P.RULES.roster_size ? ` <a href="#emporio">El lugar ${P.RULES.roster_size} se desbloquea en el Emporio.</a>` : ""}</p>
+    ${cardOpts}
     <div class="card-a"><h3>¿A quien sueltas?</h3><p class="hint">Opcional si tienes lugar y puntos.</p>
     <div class="fgrid">${mine.map(r => `<label class="fld chk"><input type="checkbox" value="${esc(r[0])}"><span>${r[10] ? "✦ " : ""}${esc(r[0])} · ${r[1]} pts${r[10] ? " · repetido" : ""}</span></label>`).join("") || "<p>Roster vacio</p>"}</div>${mine.some(r => r[10]) ? `<p class="hint">Si sueltas a tu repetido (✦), tienes que esperar una semana entera para agarrar otro repetido.</p>` : ""}</div>
     <div class="acts"><button class="btn" id="faGo">Enviar solicitud</button><span id="faMsg"></span></div>`)
+  const pick = () => m.el.querySelector('input[name="faCard"]:checked')?.value || null
+  const upd = () => { const h = pick(), c = h && cards.find(x => x.hand_id === h), p = c ? priceWith(c.card_id) : cost
+    m.el.querySelector("#faCost").innerHTML = p !== cost ? `<s>${cost}</s> ${p} pts` : `${cost} pts` }
+  m.el.querySelectorAll('input[name="faCard"]').forEach(r => r.addEventListener("change", upd)); upd()
   m.el.querySelector("#faGo").onclick = async () => {
     const give = [...m.el.querySelectorAll("input[type=checkbox]:checked")].map(c => c.value)
-    const msg = m.el.querySelector("#faMsg")
-    try { await rpc("request_free_agent", { p_team_id: myTeam().id, p_give: give, p_receive: [name] }); m.close(); toast("Solicitud enviada. Se resuelve por orden de waivers.") }
+    const msg = m.el.querySelector("#faMsg"), hand = pick(), card = hand && cards.find(x => x.hand_id === hand)
+    if (atCap && !card) { msg.className = "msg-err"; msg.textContent = "Necesitas usar Repetido extra para este fichaje."; return }
+    if (card) {
+      const d = cardDef(card.card_id)
+      m.close()
+      const a = await askConfirm({ color: "var(--volt)", kicker: "Usar carta", title: `¿Seguro que quieres usar ${esc(d?.name || "")}?`, ok: "Sí, usarla y enviar",
+        html: `<div class="emp-ask-row"><div class="emp-ask-pack">${cardFace(d)}</div><div><p>Fichar a <b>${esc(name)}</b>${give.length ? ` soltando a <b>${esc(give.join(", "))}</b>` : ""} por <b>${priceWith(card.card_id)} pts</b>.</p><p>${CARD_FA_NOTE[card.card_id] || ""}</p><p class="hint">Cuenta como tu carta de la jornada. Si el comisionado rechaza la solicitud o la echas para atrás, regresa a tu mano.</p></div></div>` })
+      if (!a) return
+      a.modal.close()
+      try { await rpc("request_free_agent", { p_team_id: me.id, p_give: give, p_receive: [name], p_card: hand }); toast(`Solicitud enviada con ${d?.name}. El comisionado la verá al revisar waivers.`); afterFA() }
+      catch (e) { toast(e.message || String(e)) }
+      return
+    }
+    try { await rpc("request_free_agent", { p_team_id: me.id, p_give: give, p_receive: [name] }); m.close(); toast("Solicitud enviada. Se resuelve por orden de waivers."); afterFA() }
     catch (e) { msg.className = "msg-err"; msg.textContent = e.message }
   }
+}
+// refleja la solicitud nueva sin recargar (tus solicitudes y la carta apartada)
+async function afterFA() {
+  const me = myTeam(); if (!me) return
+  const { data } = await supabase.from("transactions").select("*").eq("season_id", P.SEASON.id).eq("team_a", me.id).eq("status", "pending_admin")
+  P.TX = (P.TX || []).filter(t => !(t.team_a === me.id && t.status === "pending_admin")).concat(data || [])
+  try { renderMyPending() } catch (e) { }
+  try { renderEmporio() } catch (e) { }
 }
 
 // ---------------- descanso ----------------
@@ -340,7 +387,7 @@ async function mineExtras() {
         <div class="mons">Te da: ${esc((t.give || []).join(", "))}</div><div class="mons">Pide: ${esc((t.receive || []).join(", "))}</div>
         <div class="acts"><button class="btn sm" data-acc="${t.id}">Aceptar</button><button class="btn ghost sm" data-dec="${t.id}">Rechazar</button></div></div>`).join("") : "<p>Nada por ahora.</p>"}</div>
       <div class="m-card"><span class="label">Tus solicitudes</span>${minePend.length ? minePend.map(t => `<div class="q-item" data-req="${t.id}"><header><b>${t.type === "trade" ? "Trade con " + esc(tn(t.team_b)) : "Free agency"}</b><span class="pill">${t.status === "pending_player" ? "Espera al otro trainer" : "Espera al admin"}</span></header>
-        <div class="mons">Das: ${esc((t.give || []).join(", ") || "—")} · Recibes: ${esc((t.receive || []).join(", ") || "—")}</div>
+        <div class="mons">Das: ${esc((t.give || []).join(", ") || "—")} · Recibes: ${esc((t.receive || []).join(", ") || "—")}${t.card_id ? ` · 🃏 ${esc(cardDef(t.card_id)?.name || t.card_id)}` : ""}</div>
         ${(t.type === "trade" && t.status === "pending_player") || (t.type === "free_agent" && t.status === "pending_admin") ? `<div class="acts"><button class="btn ghost sm" data-undo="${t.id}">↶ Echar para atrás</button></div>` : ""}</div>`).join("") : "<p>No tienes solicitudes abiertas.</p>"}
         ${hist.length ? `<div class="label" style="margin-top:14px">Ultimos movimientos</div>${hist.map(t => `<div class="mons" style="margin-top:6px"><span class="pill ${t.status === "approved" ? "ok" : t.status === "rejected" ? "bad" : ""}">${{ approved: "Aprobado", rejected: "Rechazado", cancelled: "Retirado" }[t.status] || t.status}</span>
           ${t.type === "escape" ? "Escape" : t.type === "trade" ? "Trade" : "FA"}: ${esc((t.receive || []).join(", ") || "—")}${(t.give || []).length ? " por " + esc(t.give.join(", ")) : ""}${t.note ? ` · <i>${esc(t.note)}</i>` : ""}</div>`).join("")}` : ""}</div>
@@ -371,6 +418,7 @@ const tdItem = r => r[10]
   ? `<label class="fld chk" title="Los repetidos no se pueden tradear, solo soltar"><input type="checkbox" disabled><span style="opacity:.55">✦ ${esc(r[0])} · ${r[1]} · repetido, no se tradea</span></label>`
   : `<label class="fld chk"><input type="checkbox" value="${esc(r[0])}" data-p="${r[1]}"><span>${esc(r[0])} · ${r[1]}</span></label>`
 function openTrade() {
+  if (noMoves()) return toast(NO_MOVES_MSG)
   const opts = P.TEAMS.map((t, i) => [t, i]).filter(([, i]) => i !== P.ME)
   const m = modal(`<div class="label">Trade · diferencia maxima ${P.RULES.trade_max_diff} pts</div><h2>Proponer trade</h2>
     <label class="fld"><span>Con</span><select id="tdTeam">${opts.map(([t, i]) => `<option value="${i}">${esc(t.n)}</option>`).join("")}</select></label>
@@ -457,7 +505,7 @@ function myPendingHTML() {
       const what = fa ? (recv.length ? `Fichar ${esc(recv.join(", "))}` : `Soltar ${esc(give.join(", "))}`) : `Trade con ${esc(tn(t.team_b))}`
       const can = (fa && t.status === "pending_admin") || (!fa && t.status === "pending_player")
       return `<div class="mr-it"><div class="mr-tx"><b>${what}</b><span>${fa ? (recv.length && give.length ? `Sueltas: ${esc(give.join(", "))}` : recv.length ? "Sin soltar a nadie" : "Sin fichar a nadie") : `Das: ${esc(give.join(", ") || "—")} · Recibes: ${esc(recv.join(", ") || "—")}`}</span>
-        <small>${t.status === "pending_player" ? "Espera al otro trainer" : "Espera al comisionado"}${t.created_at ? ` · ${esc(new Date(t.created_at).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }))}` : ""}</small></div>
+        ${t.card_id ? `<span class="mr-card">🃏 Con ${esc(cardDef(t.card_id)?.name || t.card_id)}</span>` : ""}<small>${t.status === "pending_player" ? "Espera al otro trainer" : "Espera al comisionado"}${t.created_at ? ` · ${esc(new Date(t.created_at).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }))}` : ""}</small></div>
         ${can ? `<button type="button" class="btn ghost sm" data-undo="${t.id}">↶ Echar para atrás</button>` : `<span class="pill">Ya la aceptó el otro trainer</span>`}</div>`
     }).join("")}</div>`
 }
@@ -465,10 +513,11 @@ async function undoRequest(id) {
   const t = (P.TX || []).find(x => x.id === id); if (!t) return
   const fa = t.type === "free_agent"
   const what = fa ? ((t.receive || []).length ? `fichar a ${(t.receive || []).join(", ")}` : `soltar a ${(t.give || []).join(", ")}`) : "este trade"
-  if (!confirm(`¿Echar para atrás tu solicitud para ${what}?\n\nSe cancela y el comisionado ya no la verá.`)) return
+  if (!confirm(`¿Echar para atrás tu solicitud para ${what}?\n\nSe cancela y el comisionado ya no la verá.${t.card_id ? `\n\nLa carta ${cardDef(t.card_id)?.name || ""} regresa a tu mano.` : ""}`)) return
   try {
     await rpc("cancel_trade", { p_transaction_id: id })
-    t.status = "cancelled"; toast("Solicitud cancelada.")
+    t.status = "cancelled"; toast(t.card_id ? "Solicitud cancelada. La carta regresó a tu mano." : "Solicitud cancelada.")
+    try { renderEmporio() } catch (e) { }
     renderMyPending(); document.querySelectorAll(`#mineLive [data-req="${id}"]`).forEach(el => el.remove())
   } catch (e) { toast(e.message) }
 }
@@ -479,6 +528,8 @@ function renderMyPending() {
 document.addEventListener("click", e => { const b = e.target.closest("[data-undo]"); if (b) { e.preventDefault(); undoRequest(b.dataset.undo) } })
 function renderWaivers() {
   renderMyPending()
+  const left = document.querySelector("#page-trades .tr-left") || document.getElementById("trMine")?.parentElement
+  if (left && noMoves() && !left.querySelector(".tr-chaos")) { const b = document.createElement("div"); b.className = "tr-chaos"; b.innerHTML = `<b>⚠ Sin cambios · Jornada ${P.WEEK_NOW}</b><span>${NO_MOVES_MSG}</span>`; left.prepend(b) }
   const slot = document.getElementById("trNewSlot")
   if (slot) slot.innerHTML = P.ME >= 0 && !P.IS_ARCHIVE && myTeam() ? `<button type="button" class="btn sm" id="trNew">⇄ Proponer trade</button>` : ""
   const tb = document.getElementById("trNew"); if (tb) tb.onclick = () => openTrade()
@@ -487,7 +538,7 @@ function renderWaivers() {
   const rows = (P.WAIVERS || []).filter(w => IDX[w.team_id] != null).sort((a, b) => a.position - b.position)
   const grace = R.fa_grace_until && new Date() <= new Date(R.fa_grace_until)
   document.getElementById("wvCount").textContent = `${rows.length} equipos`
-  document.getElementById("wvNote").innerHTML = `El primero de la lista tiene prioridad cuando dos equipos piden al mismo Pokémon. Quien ficha baja al final.`
+  document.getElementById("wvNote").innerHTML = `El primero de la lista tiene prioridad cuando dos equipos piden al mismo Pokémon. Quien ficha baja al final (salvo con la carta Fichaje sin castigo).`
     + (grace ? ` <b>Periodo de gracia:</b> hasta el ${new Date(R.fa_grace_until).toLocaleString("es-MX", { timeZone: "America/Mexico_City", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })} los cambios con FA no cuentan.` : "")
   box.innerHTML = rows.length ? rows.map((w, i) => { const t = P.TEAMS[IDX[w.team_id]], mine = IDX[w.team_id] === P.ME
     return `<li class="${mine ? "mine" : ""}"><span class="wv-n num">${i + 1}</span><a href="#team-${t.n.toLowerCase().replace(/\s+/g, "-")}"><b>#${esc(t.ab)}</b><span>${esc(t.n)}</span></a><span class="wv-fa num" title="Movimientos de FA usados">${w.fa_used || 0}/${R.max_fa ?? 10}</span></li>` }).join("")
@@ -498,10 +549,11 @@ async function releaseMon(name) {
   const me = myTeam(); if (!me) return
   const pend = (P.TX || []).some(x => x.type === "free_agent" && x.status === "pending_admin" && x.team_a === me.id && (x.give || []).includes(name))
   if (pend) return toast(`Ya tienes una solicitud pendiente para soltar a ${name}.`)
+  if (noMoves()) return toast(NO_MOVES_MSG)
   const ti = P.TEAMS.findIndex(t => t.id === me.id), row = (P.PROFILES[ti]?.[5] || []).find(r => r[0] === name), shiny = !!row?.[10]
   if (!confirm(`¿Soltar a ${name}?\n\nQueda libre para cualquier equipo. No gasta ninguno de tus cambios con FA ni mueve tu lugar en waivers. El comisionado lo tiene que aprobar.`)) return
   if (!confirm(`Confirma otra vez: ¿seguro que quieres soltar a ${name}?${shiny ? "\n\nEs tu repetido (shiny): después tendrás que esperar una semana entera para agarrar otro repetido." : ""}\n\nUna vez aprobado no se puede deshacer.`)) return
-  try { await rpc("request_free_agent", { p_team_id: me.id, p_give: [name], p_receive: [] }); toast(`Solicitud enviada: el comisionado la tiene que aprobar para soltar a ${name}.`); P.TX = P.TX || []; P.TX.push({ type: "free_agent", status: "pending_admin", team_a: me.id, give: [name], receive: [] }) }
+  try { await rpc("request_free_agent", { p_team_id: me.id, p_give: [name], p_receive: [] }); toast(`Solicitud enviada: el comisionado la tiene que aprobar para soltar a ${name}.`); afterFA() }
   catch (e) { toast(e.message || String(e)) }
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-release]"); if (b) { e.preventDefault(); releaseMon(b.dataset.release) } })
@@ -820,7 +872,7 @@ export function afterApp(ppv) {
     const rv = e.target.closest("[data-revive]"); if (rv) useRevive(rv.dataset.revive)
     if (e.target.closest("[data-editprof]")) openProfileEdit() })
   safeRun(loadMyProfileReq)
-  safeRun(mineExtras); safeRun(draftRoom); safeRun(renderPosts); safeRun(revealNote); safeRun(emporioNotice); safeRun(predCoinsNote); safeRun(predPendingCard); safeRun(draftPoll); safeRun(hofRecords); safeRun(predRefresh)
+  safeRun(mineExtras); safeRun(draftRoom); safeRun(renderPosts); safeRun(revealNote); safeRun(emporioNotice); safeRun(cardAnnounce); safeRun(predCoinsNote); safeRun(predPendingCard); safeRun(draftPoll); safeRun(hofRecords); safeRun(predRefresh)
   if (["#login", "#admin", "#temporadas", "#emporio", "#reglas"].includes(location.hash)) window.PPV_ROUTE?.()
 }
 

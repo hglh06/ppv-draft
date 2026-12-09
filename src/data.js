@@ -45,7 +45,7 @@ export async function loadSeason(season, session) {
     supabase.from("season_teams").select("*, team:team_id(id,name,user_id,coach_title,favorite_pokemon,logo,champions_id)").eq("season_id", sid),
     supabase.from("matches").select("*").eq("season_id", sid).order("week", { ascending: true }),
     fetchAll(() => supabase.from("pokemon_stats").select("match_id,team_id,pokemon_name,game,kills,deaths,stage,week").eq("season_id", sid).order("id")),
-    fetchAll(() => supabase.from("rosters").select("id,team_id,obtained_method,obtained_week,created_at,points_paid,is_starter,is_copy,pokemon:pokemon_id(name,type1,type2,ability1,ability2,hiddenability,sprite)").eq("season_id", sid).order("id")),
+    fetchAll(() => supabase.from("rosters").select("id,team_id,obtained_method,obtained_week,created_at,points_paid,discount,card_id,is_starter,is_copy,pokemon:pokemon_id(name,type1,type2,ability1,ability2,hiddenability,sprite)").eq("season_id", sid).order("id")),
     fetchAll(() => supabase.from("season_pokemon").select("points,available,max_copies,copy_surcharge,pokemon:pokemon_id(id,name,type1,type2,sprite)").eq("season_id", sid).order("id")),
     supabase.from("draft_order").select("team_id,draft_position").eq("season_id", sid).order("draft_position"),
     supabase.from("draft_picks").select("team_id,round,pick_number,is_copy,pokemon:pokemon_id(name)").eq("season_id", sid).order("pick_number"),
@@ -110,7 +110,8 @@ export async function loadSeason(season, session) {
         abbr: x.abbr || name.replace(/^(Los|Las|La|El)\s+/i, "").replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase(),
         logoLocal: LOCAL_LOGOS[s] || null, logo: x.logo || x.team?.logo || null,
         coach: x.coach_name || "", title: x.team?.coach_title || "", fav: x.team?.favorite_pokemon || "",
-        user_id: x.team?.user_id || null, champions_id: x.team?.champions_id || null
+        user_id: x.team?.user_id || null, champions_id: x.team?.champions_id || null,
+        maxp: (RULES.max_points || 0) + (x.points_bonus || 0), bonus: x.points_bonus || 0
       }
     }).sort((a, b) => pts(b) - pts(a) || b.d - a.d || a.n.localeCompare(b.n)).forEach(t => TEAMS.push(t))
   })
@@ -163,11 +164,11 @@ export async function loadSeason(season, session) {
       SPRITE[n] = SPRITE[n] || p.sprite
       const ab = [p.ability1, p.ability2, p.hiddenability].filter(a => a && a !== "None").join(" / ")
       const s = byTeamMon[t.id + "|" + n] || { g: 0, k: 0, d: 0 }
-      return [n, r.points_paid ?? POINTS[n] ?? 0, typesOf(p), ab, OBT[r.obtained_method] || "Draft", s.g, s.k, s.d, r.id, !!r.is_starter, !!r.is_copy]
+      return [n, r.points_paid ?? POINTS[n] ?? 0, typesOf(p), ab, OBT[r.obtained_method] || "Draft", s.g, s.k, s.d, r.id, !!r.is_starter, !!r.is_copy, r.discount || 0, r.card_id || null]
     })
     const used = roster.reduce((s, r) => s + r[1], 0)
     const fa = waiverBy[t.id]?.fa_used ?? (txQ.data || []).filter(x => x.type === "free_agent" && x.status === "approved" && x.team_a === t.id).length
-    return [t.coach || "Por definir", t.title || "-", `${used}/${RULES.max_points}`, fa, t.fav || "-", roster]
+    return [t.coach || "Por definir", t.title || "-", `${used}/${t.maxp}`, fa, t.fav || "-", roster]
   })
   // dueños por Pokemon (con copias repetidas puede haber varios)
   const OWNERS = {}
@@ -249,12 +250,15 @@ export async function loadSeason(season, session) {
   const PRED_LOCKS = Object.fromEntries((predLockQ.data || []).map(l => [l.week, l]))
   const CARD_DEFS = cardDefsQ.data || []
   const CARD_TABLE = cardTableQ.data || []
+  // semana del calendario por fecha (igual que week_now en la base): las cartas de caos aplican a su jornada
+  const WEEK_NOW = RULES.schedule_start ? Math.max(1, Math.floor((Date.now() - new Date(RULES.schedule_start).getTime()) / 6048e5) + 1) : 1
+  const CHAOS = w => new Set(CARD_TABLE.filter(c => c.status === "used" && c.used_week === w && c.card_id).map(c => c.card_id))
   const MY_LEDGER = (myLedgerQ.data || []).filter(l => l.team_id === TEAMS[ME]?.id)
   const RESTS = restQ.data || [], ITEMS = itemsQ.data || []
   const COINS = Object.fromEntries((coinsQ.data || []).map(r => [r.team_id, r.coins]))
   const MY_COINS = MY_LEDGER.reduce((s, l) => s + (l.delta || 0), 0)
   return {
-    FORMAT, GENERAL, CKEYS: KEYS, TOTAL_WEEKS, weekHidden, revealLabel, revealAt, predDeadline, PRED_LOCKS, DRAFT_SHINY, CARD_DEFS, CARD_TABLE, MY_LEDGER, MY_COINS, RESTS, ITEMS, COINS,
+    FORMAT, GENERAL, CKEYS: KEYS, TOTAL_WEEKS, weekHidden, revealLabel, revealAt, predDeadline, PRED_LOCKS, DRAFT_SHINY, CARD_DEFS, CARD_TABLE, WEEK_NOW, CHAOS, MY_LEDGER, MY_COINS, RESTS, ITEMS, COINS,
     SEASON: season, RULES, CONF, CONFS: confs, TEAMS, ABBR, UNASSIGNED: unassigned,
     RAW_MATCHES, MATCH_IDS, GAMES, PENDING, WEEKS, PROFILES, CHAMPIONS_ID,
     MONS, MONS_FULL, POOL, SPRITE, POINTS, TYPES, DRAFT_ORDER, DRAFT_ROUNDS, PLAYOFFS, SEEDS, HOF,
