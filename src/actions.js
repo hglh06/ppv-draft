@@ -96,32 +96,41 @@ async function openSheet(matchId) {
   const p = P.PENDING.find(x => x.id === matchId); if (!p) return
   const A = team(p.a), B = team(p.b), meId = myTeam()?.id
   const mineSide = p.a === P.ME ? "a" : p.b === P.ME ? "b" : null
-  const [stQ, shQ] = await Promise.all([supabase.rpc("sheet_status", { p_match: matchId }), supabase.from("team_sheets").select("*").eq("match_id", matchId)])
+  const [stQ, shQ, opQ] = await Promise.all([supabase.rpc("sheet_status", { p_match: matchId }), supabase.from("team_sheets").select("*").eq("match_id", matchId), supabase.rpc("sheet_opens_at", { p_match: matchId })])
   const st = stQ.data || [], sheets = shQ.data || []
   const stOf = t => st.find(x => x.team_id === t.id) || {}
   const open = st.length === 2 && st.every(x => x.ready)
   const mineSheet = sheets.find(x => x.team_id === meId) || {}
   const urls = {}; for (const sh of sheets) urls[sh.team_id] = await signed(sh.image_path)
+  const rival = mineSide ? (mineSide === "a" ? B : A) : null
+  const meSt = mineSide ? stOf(team(P.ME)) : {}, rvSt = rival ? stOf(rival) : {}
+  const bothUp = st.length === 2 && st.every(x => x.uploaded)
+  const opensAt = opQ.data ? new Date(opQ.data) : null, notYet = opensAt && opensAt > new Date()
+  // estado de cada equipo: nunca se muestra el contenido, solo si ya subio y si ya quiere revelar
   const status = t => { const x = stOf(t); return `<div class="sh-st"><b>${esc(t.n)}</b>
-      <span class="pill ${x.uploaded ? "ok" : ""}">${x.uploaded ? "Equipo subido" : "Sin subir"}</span>
-      <span class="pill ${x.ready ? "ok" : "warn"}">${x.ready ? "Listo" : "No listo"}</span>
-      <small>Plazo: ${fmtDL(x.deadline)}</small></div>` }
+      <span class="pill ${x.uploaded ? "ok" : ""}">${x.uploaded ? "Team sheet subido" : "Sin subir"}</span>
+      ${x.uploaded ? `<span class="pill ${x.ready ? "ok" : ""}">${x.ready ? "Quiere revelar" : "Sin revelar"}</span>` : ""}</div>` }
   const view = t => { const sh = sheets.find(x => x.team_id === t.id); if (!sh) return `<div class="sh-view"><h4>${esc(t.n)}</h4><p class="hint">Sin team sheet.</p></div>`
     return `<div class="sh-view"><h4>${esc(t.n)}</h4>${sh.paste ? `<pre class="sh-paste">${esc(sh.paste)}</pre>` : ""}${urls[t.id] ? `<a href="${urls[t.id]}" target="_blank" rel="noopener"><img class="sh-img" src="${urls[t.id]}" alt="Team sheet de ${esc(t.n)}"></a>` : ""}</div>` }
-  const myDL = mineSide ? stOf(team(P.ME)).deadline : null
+  const myDL = mineSide ? meSt.deadline : st[0]?.deadline
   const late = myDL && new Date(myDL) < new Date()
+  const win = `<p class="sh-win">🗓 Se sube del <b>${fmtDL(opensAt)}</b> al <b>${fmtDL(myDL)}</b> (hora del centro de México).</p>`
+  // boton de revelar: aparece a los dos en cuanto los dos subieron
+  const reveal = !mineSide || open ? "" : !meSt.uploaded ? ""
+    : !rvSt.uploaded ? `<div class="sh-reveal wait"><b>🔒 Tu team sheet está guardado y solo tú lo puedes ver.</b><span>Cuando ${esc(rival.n)} suba el suyo, a los dos les aparece el botón para revelar.</span></div>`
+    : meSt.ready ? `<div class="sh-reveal on"><b>Ya presionaste Revelar.</b><span>Falta que ${esc(rival.n)} lo presione para que se vean los dos.</span><button type="button" class="btn ghost sm" id="shReady" data-on="0">Cancelar</button></div>`
+    : `<div class="sh-reveal go"><b>${esc(rival.n)} ya subió su team sheet.</b><span>${rvSt.ready ? `${esc(rival.n)} ya presionó Revelar: en cuanto lo presiones se ven los dos.` : "Cuando los dos presionen Revelar, se muestran los dos team sheets y ya no se pueden cambiar."}</span><button type="button" class="btn" id="shReady" data-on="1">👁 Revelar team sheets</button></div>`
   const form = mineSide && !open ? `<div class="sh-form"><h3>Tu equipo</h3>
-      <p class="hint">Pega tu equipo de Pokemon Showdown o sube una imagen de Pokemon Champions. Plazo: <b>${fmtDL(myDL)}</b>${P.RULES.sheet_deadline_info && P.RULES.sheet_deadline_info !== P.RULES.sheet_deadline ? " (si usaste carta de Informacion esta jornada, tu plazo se extiende)" : ""}. Si lo cambias, tu "Listo" se quita.</p>
+      <p class="hint">Pega tu equipo de Pokémon Showdown o sube una imagen de Pokémon Champions. Nadie más lo ve hasta que los dos lo revelen. Si lo cambias, se quita tu Revelar.</p>
+      ${notYet ? `<p class="pill warn">Todavía no abre: se puede subir desde el ${fmtDL(opensAt)}</p>` : `
       <label class="fld"><span>Paste de Showdown</span><textarea id="shPaste" class="inp" rows="10" spellcheck="false" ${late ? "disabled" : ""}>${esc(mineSheet.paste || "")}</textarea></label>
       <label class="fld"><span>Imagen (opcional)</span><input id="shImg" type="file" accept="image/*" ${late ? "disabled" : ""}></label>
       ${urls[meId] ? `<img class="sh-img sm" src="${urls[meId]}" alt="Tu imagen actual">` : ""}
-      <div class="acts">${late ? `<span class="pill bad">Se cerro tu plazo</span>` : `<button class="btn" id="shSave">Guardar equipo</button>`}
-        ${stOf(team(P.ME)).uploaded ? `<button class="btn ${stOf(team(P.ME)).ready ? "ghost" : ""}" id="shReady" data-on="${stOf(team(P.ME)).ready ? 0 : 1}">${stOf(team(P.ME)).ready ? "Ya no estoy listo" : "Listo para jugar"}</button>` : ""}<span id="shMsg"></span></div>
-      <p class="hint">Los team sheets de los dos se hacen visibles cuando ambos presionan "Listo para jugar". Desde ese momento ya no se pueden editar.</p></div>` : ""
+      <div class="acts">${late ? `<span class="pill bad">Se cerró el plazo</span>` : `<button class="btn" id="shSave">${meSt.uploaded ? "Guardar cambios" : "Guardar equipo"}</button>`}<span id="shMsg"></span></div>`}</div>` : ""
   const m = modal(`<div class="label">Semana ${p.w} · Team sheets · Open Team Sheet</div><h2>${esc(A.n)} vs ${esc(B.n)}</h2>
-    <div class="sh-sts">${status(A)}${status(B)}</div>
-    ${open ? `<p class="pill ok" style="display:inline-block;margin:8px 0">Los dos estan listos: team sheets abiertos</p><div class="sh-grid">${view(A)}${view(B)}</div>`
-      : can("results.approve") && !mineSide ? `<p class="hint">Como staff ves los dos aunque no esten listos.</p><div class="sh-grid">${view(A)}${view(B)}</div>` : ""}
+    ${win}<div class="sh-sts">${status(A)}${status(B)}</div>
+    ${open ? `<p class="pill ok" style="display:inline-block;margin:8px 0">Revelados: ya pueden jugar</p><div class="sh-grid">${view(A)}${view(B)}</div>`
+      : !mineSide ? `<p class="hint">🔒 Los team sheets son privados: solo cada trainer ve el suyo hasta que los dos los revelen.${bothUp ? "" : " Todavía falta que alguien suba el suyo."}</p>` : reveal}
     ${form}`, P.CONF[A.c].v)
   const el = m.el, msg = el.querySelector("#shMsg")
   const err = e => { if (msg) { msg.className = "msg-err"; msg.textContent = e.message || String(e) } else toast(e.message || String(e)) }
@@ -138,12 +147,12 @@ async function openSheet(matchId) {
         if (error) throw error
       }
       await rpc("save_team_sheet", { p_match: matchId, p_paste: el.querySelector("#shPaste").value, p_image_path: path })
-      toast("Equipo guardado. Cuando estes listo, presiona Listo para jugar."); openSheet(matchId)
+      toast("Team sheet guardado. Solo tú lo ves hasta que los dos lo revelen."); openSheet(matchId)
     } catch (e) { err(e) }
   })
   el.querySelector("#shReady")?.addEventListener("click", async e => {
     try { const both = await rpc("set_sheet_ready", { p_match: matchId, p_ready: e.target.dataset.on === "1" })
-      toast(both ? "Los dos estan listos: ya pueden ver los team sheets." : e.target.dataset.on === "1" ? "Listo. Falta tu rival." : "Ya no estas listo."); openSheet(matchId)
+      toast(both ? "¡Revelados! Ya pueden ver los dos team sheets y jugar." : e.target.dataset.on === "1" ? "Listo: en cuanto tu rival presione Revelar, se muestran los dos." : "Cancelaste Revelar."); openSheet(matchId)
     } catch (x) { err(x) }
   })
 }

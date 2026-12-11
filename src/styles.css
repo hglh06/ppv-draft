@@ -2062,3 +2062,10 @@ img[data-anim-on]:not(.anim-none){animation:none !important}
 .card-ann .ca-tx b{font-size:1.05rem}
 .card-ann .ca-tx p{margin:0;color:var(--mute)}
 .card-ann .ca-hint{color:var(--txt,inherit)!important;font-weight:600}
+/* team sheets: revelar */
+.sh-win{margin:4px 0 10px;color:var(--mute)}
+.sh-reveal{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:12px 0;padding:12px 14px;border-radius:12px;border:1px solid var(--line,rgba(255,255,255,.14))}
+.sh-reveal b{flex-basis:100%}
+.sh-reveal span{flex:1 1 240px;color:var(--mute)}
+.sh-reveal.go{border-color:var(--volt);background:color-mix(in srgb,var(--volt) 10%,transparent)}
+.sh-reveal.on{border-color:color-mix(in srgb,var(--volt) 50%,transparent)}
