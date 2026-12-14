@@ -249,7 +249,7 @@ function wkConf(w){
   const items=[...MATCHES.filter(m=>m.w===w).map(m=>({id:m.id,a:m.a,b:m.b})),...(PPV.PENDING||[]).filter(p=>p.w===w).map(p=>({id:p.id,a:p.a,b:p.b})),...(PPV.DQ_BOTH||[]).filter(d=>d.w===w).map(d=>({id:d.id,a:d.a,b:d.b}))]
     .sort((x,y)=>String(x.id).localeCompare(String(y.id)));
   const out={};items.forEach(it=>{out[it.id]=TEAMS[it.a].c;});
-  if(CKEYS.length<2||PPV.GENERAL)return id=>out[id];
+  if(CKEYS.length<2)return id=>out[id];
   const per=Math.floor(items.length/CKEYS.length),cnt=c=>items.filter(it=>out[it.id]===c).length;
   for(let guard=0;guard<items.length;guard++){
     const small=CKEYS.find(c=>cnt(c)<per),big=CKEYS.find(c=>cnt(c)>per);
