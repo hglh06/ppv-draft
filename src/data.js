@@ -95,6 +95,7 @@ export async function loadSeason(season, session) {
     const seq = gamesOf(m), ga = [...seq].filter(x => x === "a").length, gb = seq.length - ga
     const A = tally[m.team_a], B = tally[m.team_b]
     if (!A || !B) return
+    if (m.dq === "both") { A.l++; B.l++; return }
     const aWon = m.winner ? m.winner === "teamA" : ga > gb
     if (aWon) { A.w++; B.l++ } else { B.w++; A.l++ }
     A.d += ga - gb; B.d += gb - ga
@@ -120,13 +121,15 @@ export async function loadSeason(season, session) {
 
   // ---------- partidos ----------
   const RAW_MATCHES = [], MATCH_IDS = [], GAMES = []
+  // DQ general: no tiene juegos, se muestra aparte en la semana
+  const DQ_BOTH = done.filter(m => m.dq === "both" && IDX[m.team_a] != null && IDX[m.team_b] != null).map(m => ({ id: m.id, w: m.week, a: IDX[m.team_a], b: IDX[m.team_b] }))
   const statsBy = {}
   stats.forEach(s => { (statsBy[s.match_id] = statsBy[s.match_id] || []).push(s) })
   done.filter(m => IDX[m.team_a] != null && IDX[m.team_b] != null).sort((x, y) => x.week - y.week).forEach(m => {
     const seq = gamesOf(m)
     if (!seq) return
     const ids = (Array.isArray(m.replays) ? m.replays : []).map(ytId).filter(Boolean)
-    RAW_MATCHES.push([m.week, IDX[m.team_a], IDX[m.team_b], seq, ids])
+    RAW_MATCHES.push([m.week, IDX[m.team_a], IDX[m.team_b], seq, ids, m.dq || null])
     MATCH_IDS.push(m.id)
     const rows = statsBy[m.id] || []
     GAMES.push([...seq].map((_, gi) => [
@@ -260,7 +263,7 @@ export async function loadSeason(season, session) {
   return {
     FORMAT, GENERAL, CKEYS: KEYS, TOTAL_WEEKS, weekHidden, revealLabel, revealAt, predDeadline, PRED_LOCKS, DRAFT_SHINY, CARD_DEFS, CARD_TABLE, WEEK_NOW, CHAOS, MY_LEDGER, MY_COINS, RESTS, ITEMS, COINS,
     SEASON: season, RULES, CONF, CONFS: confs, TEAMS, ABBR, UNASSIGNED: unassigned,
-    RAW_MATCHES, MATCH_IDS, GAMES, PENDING, WEEKS, PROFILES, CHAMPIONS_ID,
+    RAW_MATCHES, MATCH_IDS, GAMES, DQ_BOTH, PENDING, WEEKS, PROFILES, CHAMPIONS_ID,
     MONS, MONS_FULL, POOL, SPRITE, POINTS, TYPES, DRAFT_ORDER, DRAFT_ROUNDS, PLAYOFFS, SEEDS, HOF,
     TX: txQ.data || [], WAIVERS: waiversQ.data || [], ESCAPES: escQ.data || [],
     // proximo evento: el que configura el admin mientras no haya pasado (12 h de gracia); si ya paso, el siguiente revelado de jornada o cierre de pronosticos

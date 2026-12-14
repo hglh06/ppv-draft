@@ -93,7 +93,11 @@ async function signed(path) {
   return data?.signedUrl || ""
 }
 async function openSheet(matchId) {
-  const p = P.PENDING.find(x => x.id === matchId); if (!p) return
+  let p = P.PENDING.find(x => x.id === matchId), done = false
+  if (!p) { const r = (P.ALL_MATCHES || []).find(x => x.id === matchId); if (!r) return
+    const a = P.TEAMS.findIndex(t => t.id === r.team_a), b = P.TEAMS.findIndex(t => t.id === r.team_b); if (a < 0 || b < 0) return
+    p = { id: r.id, w: r.week, a, b, c: P.TEAMS[a].c }; done = r.status === "completed" }
+  if (done) return openDoneSheet(p)
   const A = team(p.a), B = team(p.b), meId = myTeam()?.id
   const mineSide = p.a === P.ME ? "a" : p.b === P.ME ? "b" : null
   const [stQ, shQ, opQ] = await Promise.all([supabase.rpc("sheet_status", { p_match: matchId }), supabase.from("team_sheets").select("*").eq("match_id", matchId), supabase.rpc("sheet_opens_at", { p_match: matchId })])
@@ -157,6 +161,17 @@ async function openSheet(matchId) {
   })
 }
 
+// serie ya aprobada: los team sheets se ven para todos
+async function openDoneSheet(p) {
+  const A = team(p.a), B = team(p.b)
+  const { data } = await supabase.from("team_sheets").select("*").eq("match_id", p.id)
+  const sheets = data || [], urls = {}; for (const sh of sheets) urls[sh.team_id] = await signed(sh.image_path)
+  const view = t => { const sh = sheets.find(x => x.team_id === t.id)
+    return `<div class="sh-view"><h4>${esc(t.n)}</h4>${!sh ? `<p class="hint">No subió team sheet.</p>` : `${sh.paste ? `<pre class="sh-paste">${esc(sh.paste)}</pre>` : ""}${urls[t.id] ? `<a href="${urls[t.id]}" target="_blank" rel="noopener"><img class="sh-img" src="${urls[t.id]}" alt="Team sheet de ${esc(t.n)}"></a>` : ""}`}</div>` }
+  modal(`<div class="label">Semana ${p.w} · Team sheets · serie terminada</div><h2>${esc(A.n)} vs ${esc(B.n)}</h2>
+    <p class="hint">La serie ya se aprobó: los team sheets quedan públicos para toda la liga.</p><div class="sh-grid">${view(A)}${view(B)}</div>`, P.CONF[A.c].v)
+}
+
 // ---------------- editar perfil del equipo (lo aprueba el comisionado) ----------------
 window.__editProfile = ti => {
   if (ti !== P.ME || !can("team.play") || P.IS_ARCHIVE) return ""
@@ -211,7 +226,44 @@ function pendingCard(p) {
       <div class="side">${window.__crest(A)}<a class="nm" href="#team-${slugT(A)}"><span class="full">${esc(A.n)}</span><span class="short">#${esc(A.ab)}</span></a></div>
       <div class="side">${window.__crest(B)}<a class="nm" href="#team-${slugT(B)}"><span class="full">${esc(B.n)}</span><span class="short">#${esc(B.ab)}</span></a></div>
     </div>
-    <div class="meta"><span class="label">${esc(when)}</span>${sheetBtn(p)}<button type="button" class="btn ghost sm" data-obsp="${p.id}" title="Overlay y pantalla de inicio para transmitir en OBS">🎥 Overlay OBS</button>${p.reported ? `<span class="pill warn">Reporte en revisión</span>` : ok ? `<button type="button" class="btn sm" data-report="${p.id}" title="Lo da de alta el ganador">Reportar victoria</button>` : ""}</div></article>`
+    <div class="meta"><span class="label">${esc(when)}</span>${sheetBtn(p)}<button type="button" class="btn ghost sm" data-obsp="${p.id}" title="Overlay y pantalla de inicio para transmitir en OBS">🎥 Overlay OBS</button>${p.reported ? `<span class="pill warn">Reporte en revisión</span>` : ok ? `<button type="button" class="btn sm" data-report="${p.id}" title="Lo da de alta el ganador">Reportar victoria</button>` : ""}${!P.IS_ARCHIVE && can("results.approve") ? `<button type="button" class="btn ghost sm dq-btn" data-dq="${p.id}" title="Solo admin: descalificar">🚫 DQ</button>` : ""}</div></article>`
+}
+// series ya aprobadas: team sheets para todos y, si fue DQ, el admin lo puede quitar
+function doneExtras(m) {
+  if (!m.id) return ""
+  const sh = P.RULES.sheets_enabled ? `<button type="button" class="btn ghost sm" data-sheet="${m.id}">Team sheets</button>` : ""
+  const un = m.dq && !P.IS_ARCHIVE && can("results.approve") ? `<button type="button" class="btn ghost sm" data-undodq="${m.id}">Quitar DQ</button>` : ""
+  return sh || un ? `<div class="mc-ex">${sh}${un}</div>` : ""
+}
+function dqBothCard(d) {
+  const A = team(d.a), B = team(d.b)
+  return `<article class="mc mc-dq dq2" style="--c:${P.CONF[A.c].v}">
+    <div class="sides">
+      <div class="side lose">${window.__crest(A)}<a class="nm" href="#team-${slugT(A)}"><span class="full">${esc(A.n)}</span><span class="short">#${esc(A.ab)}</span></a><span class="sc num">DQ</span></div>
+      <div class="side lose">${window.__crest(B)}<a class="nm" href="#team-${slugT(B)}"><span class="full">${esc(B.n)}</span><span class="short">#${esc(B.ab)}</span></a><span class="sc num">DQ</span></div>
+    </div>
+    <div class="meta"><span class="label" title="Ninguno de los dos suma puntos">DQ general</span>${doneExtras({ id: d.id, dq: "both" })}</div></article>`
+}
+async function openDQ(id) {
+  const p = P.PENDING.find(x => x.id === id); if (!p) return
+  const A = team(p.a), B = team(p.b)
+  const m = modal(`<div class="label">Semana ${p.w} · Admin</div><h2>Dar DQ</h2><p>${esc(A.n)} vs ${esc(B.n)}</p>
+    <div class="dq-opts">
+      <button type="button" class="btn ghost" data-who="teamA"><b>${esc(A.n)} no se presentó</b><small>Gana ${esc(B.n)} 2-0 por DQ</small></button>
+      <button type="button" class="btn ghost" data-who="teamB"><b>${esc(B.n)} no se presentó</b><small>Gana ${esc(A.n)} 2-0 por DQ</small></button>
+      <button type="button" class="btn ghost" data-who="both"><b>DQ general</b><small>Ninguno suma puntos: cuenta como derrota para los dos</small></button>
+    </div><p class="hint">Si había un reporte en revisión, se rechaza. El que no se presentó no recibe monedas por perder. Se puede quitar después.</p>`)
+  m.el.querySelectorAll("[data-who]").forEach(b => b.onclick = async () => {
+    const who = b.dataset.who, txt = who === "both" ? `DQ general en ${A.n} vs ${B.n} (nadie suma puntos)` : `DQ a ${who === "teamA" ? A.n : B.n} (gana ${who === "teamA" ? B.n : A.n} 2-0)`
+    if (!confirm(`¿Seguro que quieres dar ${txt}?`)) return
+    try { await rpc("admin_dq", { p_match: id, p_who: who }); m.close(); toast("DQ aplicado. Actualizando…"); setTimeout(() => location.reload(), 700) }
+    catch (e) { toast(e.message || String(e)) }
+  })
+}
+async function undoDQ(id) {
+  if (!confirm("¿Quitar el DQ? La serie vuelve a quedar por jugar.")) return
+  try { await rpc("admin_undo_dq", { p_match: id }); toast("DQ quitado. Actualizando…"); setTimeout(() => location.reload(), 700) }
+  catch (e) { toast(e.message || String(e)) }
 }
 const slugT = t => t.n.toLowerCase().replace(/\s+/g, "-")
 
@@ -864,7 +916,7 @@ function renderPosts() {
 export function installHooks(ppv) {
   P = ppv
   P.hooks = {
-    logout, requestFA, pendingCard, nextSeries, pendingSummary, savePick, lockPicks, saveNick, recovery: () => renderLogin("recovery"), renderFA,
+    logout, requestFA, pendingCard, doneExtras, dqBothCard, nextSeries, pendingSummary, savePick, lockPicks, saveNick, recovery: () => renderLogin("recovery"), renderFA,
     authError: m => { renderLogin("reset"); const el = document.getElementById("lgMsg"); if (el) { el.className = "msg-err"; el.textContent = m } },
     pages: {
       login: () => renderLogin(), mine: minePage, trades: () => renderWaivers(), temporadas: seasonsPage, emporio: renderEmporio, reglas: () => renderRules(P),
@@ -878,6 +930,8 @@ export function afterApp(ppv) {
   P = ppv
   document.addEventListener("click", e => { const b = e.target.closest("[data-report]"); if (b) openReport(b.dataset.report)
     const sb = e.target.closest("[data-sheet]"); if (sb) openSheet(sb.dataset.sheet)
+    const dq = e.target.closest("[data-dq]"); if (dq) openDQ(dq.dataset.dq)
+    const udq = e.target.closest("[data-undodq]"); if (udq) undoDQ(udq.dataset.undodq)
     const rv = e.target.closest("[data-revive]"); if (rv) useRevive(rv.dataset.revive)
     if (e.target.closest("[data-editprof]")) openProfileEdit() })
   safeRun(loadMyProfileReq)

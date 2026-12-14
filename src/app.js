@@ -235,7 +235,7 @@ safe(()=>renderStandings(),"renderStandings");safe(()=>renderMons(),"renderMons"
 
 /* matches — [semana, equipo A, equipo B, ganador de cada juego (a/b), ids de replay en YouTube] */
 const RAW_MATCHES=PPV.RAW_MATCHES;
-const MATCHES=RAW_MATCHES.map(([w,a,b,seq,ids])=>{const ga=[...seq].filter(x=>x==="a").length;return {w,a,b,seq,ids,ga,gb:seq.length-ga,c:TEAMS[a].c};});
+const MATCHES=RAW_MATCHES.map(([w,a,b,seq,ids,dq])=>{const ga=[...seq].filter(x=>x==="a").length;return {w,a,b,seq,ids,ga,gb:seq.length-ga,c:TEAMS[a].c,dq:dq||null};});
 MATCHES.forEach((m,i)=>{m.i=i;m.id=PPV.MATCH_IDS[i];});
 const WEEKS=Math.max(1,PPV.WEEKS||0,...MATCHES.map(m=>m.w));
 let mWeek=(PPV.PENDING.length?Math.min(...PPV.PENDING.map(p=>p.w)):WEEKS),mConf="all",mTeam="";
@@ -244,14 +244,31 @@ function mside(m,s){
   const t=TEAMS[m[s]],g=s==="a"?m.ga:m.gb,win=g>(s==="a"?m.gb:m.ga);
   return `<div class="side ${win?"win":"lose"}">${crest(t)}<a class="nm" href="#team-${slug(t)}"><span class="full">${esc(t.n)}</span><span class="short">#${t.ab}</span></a><span class="gd" aria-hidden="true">${[...m.seq].map(x=>`<i class="${x===s?"w":""}"></i>`).join("")}</span><span class="sc num">${g}</span></div>`;
 }
+// reparto SOLO visual: misma cantidad de series por conferencia en cada semana (las conferencias no afectan el calendario)
+function wkConf(w){
+  const items=[...MATCHES.filter(m=>m.w===w).map(m=>({id:m.id,a:m.a,b:m.b})),...(PPV.PENDING||[]).filter(p=>p.w===w).map(p=>({id:p.id,a:p.a,b:p.b})),...(PPV.DQ_BOTH||[]).filter(d=>d.w===w).map(d=>({id:d.id,a:d.a,b:d.b}))]
+    .sort((x,y)=>String(x.id).localeCompare(String(y.id)));
+  const out={};items.forEach(it=>{out[it.id]=TEAMS[it.a].c;});
+  if(CKEYS.length<2||PPV.GENERAL)return id=>out[id];
+  const per=Math.floor(items.length/CKEYS.length),cnt=c=>items.filter(it=>out[it.id]===c).length;
+  for(let guard=0;guard<items.length;guard++){
+    const small=CKEYS.find(c=>cnt(c)<per),big=CKEYS.find(c=>cnt(c)>per);
+    if(!big||!small)break;
+    const mv=items.find(it=>out[it.id]===big&&TEAMS[it.b].c===small)||items.find(it=>out[it.id]===big);
+    out[mv.id]=small;
+  }
+  return id=>out[id];
+}
 function mcard(m,top){
   const reps=!m.ids.length?`<span class="none">Sin replay</span>`
     :m.ids.length===1?`<a class="rp" href="${ytu(m.ids[0])}" target="_blank" rel="noopener">▶ Replay</a>`
     :m.ids.map((id,i)=>`<a class="rp" href="${ytu(id)}" target="_blank" rel="noopener" aria-label="Replay del juego ${i+1}">G${i+1}</a>`).join("");
   let res="";
   if(top!==undefined){const mine=m.a===top?"a":"b";const won=(mine==="a"?m.ga:m.gb)===2;res=`<span class="res ${won?"w":"l"}">${won?"W":"L"}</span>`;}
-  const lab=top!==undefined?`Semana ${m.w}`:(m.seq.length===3?"Final · 3 juegos":"Final · 2-0");
-  return `<article class="mc ${top===undefined&&(m.a===ME||m.b===ME)?"mine":""}" data-mi="${m.i}" tabindex="0" style="--c:${CONF[m.c].v}" aria-label="Ver detalle de la serie: ${esc(TEAMS[m.a].n)} ${m.ga}, ${esc(TEAMS[m.b].n)} ${m.gb}"><div class="sides">${mside(m,"a")}${mside(m,"b")}</div><div class="meta">${res}<span class="label">${lab}</span><div class="rps">${reps}</div></div></article>`;
+  const dqT=m.dq?TEAMS[m.dq==="teamA"?m.a:m.b]:null;
+  const lab=top!==undefined?`Semana ${m.w}${m.dq?" · DQ":""}`:m.dq?`DQ · ${esc(dqT.n)} no se presentó`:(m.seq.length===3?"Final · 3 juegos":"Final · 2-0");
+  const ex=top===undefined&&PPV.hooks?.doneExtras?PPV.hooks.doneExtras(m):"";
+  return `<article class="mc ${m.dq?"mc-dq":""} ${top===undefined&&(m.a===ME||m.b===ME)?"mine":""}" data-mi="${m.i}" tabindex="0" style="--c:${CONF[m.c].v}" aria-label="Ver detalle de la serie: ${esc(TEAMS[m.a].n)} ${m.ga}, ${esc(TEAMS[m.b].n)} ${m.gb}"><div class="sides">${mside(m,"a")}${mside(m,"b")}</div><div class="meta">${res}<span class="label">${lab}</span>${m.dq?"":`<div class="rps">${reps}</div>`}${ex}</div></article>`;
 }
 const MW_TOTAL=Math.max(WEEKS,PPV.TOTAL_WEEKS||0);const wkHid=w=>!!(PPV.weekHidden&&PPV.weekHidden(w))&&!PPV.PENDING.some(p=>p.w===w)&&!MATCHES.some(m=>m.w===w);
 document.getElementById("weeks").innerHTML=Array.from({length:MW_TOTAL},(_,i)=>`<button type="button" data-w="${i+1}" class="${wkHid(i+1)?"hid":""}"${wkHid(i+1)?` title="Se revela el ${PPV.revealLabel(i+1)}"`:""}><small>Semana</small>${i+1}</button>`).join("");
@@ -276,18 +293,19 @@ function renderMatches(){
     return;
   }
   if(wkHid(mWeek)){box.innerHTML=`<div class="wsum"><h2>Semana ${mWeek}</h2></div><div class="wk-hidden"><span class="label">Calendario</span><h3>Por revelar</h3><p>Los enfrentamientos de la semana ${mWeek} se publican el ${esc(PPV.revealLabel(mWeek))} a la 1:00 a.m. (hora del centro de México).</p></div>`;cnt.textContent=`Semana ${mWeek} de ${MW_TOTAL} · por revelar`;return;}
-  const wk=MATCHES.filter(m=>m.w===mWeek);
+  const wk=MATCHES.filter(m=>m.w===mWeek),vc=wkConf(mWeek);
   const confs=mConf==="all"?CKEYS:[mConf];
-  const shown=wk.filter(m=>confs.includes(m.c));
+  const shown=wk.filter(m=>confs.includes(vc(m.id)));
   const three=shown.filter(m=>m.seq.length===3).length;
   const games=shown.reduce((s,m)=>s+m.seq.length,0);
   const col=c=>{
-    const list=wk.filter(m=>m.c===c);
-    const pend=PPV.PENDING.filter(p=>p.w===mWeek&&p.c===c);
-    const playing=new Set(wk.flatMap(m=>[m.a,m.b]).concat(PPV.PENDING.filter(p=>p.w===mWeek).flatMap(p=>[p.a,p.b])));
+    const list=wk.filter(m=>vc(m.id)===c);
+    const pend=PPV.PENDING.filter(p=>p.w===mWeek&&vc(p.id)===c);
+    const playing=new Set(wk.flatMap(m=>[m.a,m.b]).concat(PPV.PENDING.filter(p=>p.w===mWeek).flatMap(p=>[p.a,p.b])).concat((PPV.DQ_BOTH||[]).filter(d=>d.w===mWeek).flatMap(d=>[d.a,d.b])));
     const byes=TEAMS.map((t,i)=>[t,i]).filter(([t,i])=>t.c===c&&!playing.has(i));
-    return `<div class="mcol"><div class="conf-title" style="--c:${CONF[c].v}"><h2 style="color:${CONF[c].v}">${CONF[c].name}</h2><span class="label">${list.length} series</span><span class="rule"></span></div>
-      <div class="mlist">${list.map(m=>mcard(m)).join("")}${pend.map(PPV.hooks.pendingCard).join("")}${byes.map(([t])=>`<div class="bye">${crest(t)}<span><strong>${esc(t.n)}</strong> descansa esta semana</span></div>`).join("")}</div></div>`;
+    const nSer=list.length+pend.length+(PPV.DQ_BOTH||[]).filter(d=>d.w===mWeek&&vc(d.id)===c).length;
+    return `<div class="mcol"><div class="conf-title" style="--c:${CONF[c].v}"><h2 style="color:${CONF[c].v}">${CONF[c].name}</h2><span class="label">${nSer} series</span><span class="rule"></span></div>
+      <div class="mlist">${list.map(m=>mcard(m)).join("")}${(PPV.DQ_BOTH||[]).filter(d=>d.w===mWeek&&vc(d.id)===c).map(d=>PPV.hooks.dqBothCard(d)).join("")}${pend.map(PPV.hooks.pendingCard).join("")}${byes.map(([t])=>`<div class="bye">${crest(t)}<span><strong>${esc(t.n)}</strong> descansa esta semana</span></div>`).join("")}</div></div>`;
   };
   box.innerHTML=`<div class="wsum"><h2>Semana ${mWeek}</h2>
      <div><b class="num">${shown.length}</b><span class="label">Series</span></div>
@@ -717,7 +735,7 @@ function openSeries(i){
   </div>`;
   drawer.hidden=false;document.getElementById("closeD").focus();renderSdObs(i);
 }
-document.addEventListener("click",e=>{const c=e.target.closest(".mc[data-mi]");if(!c||e.target.closest("a"))return;openSeries(+c.dataset.mi);});
+document.addEventListener("click",e=>{const c=e.target.closest(".mc[data-mi]");if(!c||e.target.closest("a,button"))return;openSeries(+c.dataset.mi);});
 document.addEventListener("keydown",e=>{if(e.key!=="Enter"&&e.key!==" ")return;const c=e.target;if(!c.matches||!c.matches(".mc[data-mi]"))return;e.preventDefault();openSeries(+c.dataset.mi);});
 addEventListener("hashchange",()=>{if(!drawer.hidden)closeD();});
 
@@ -1158,7 +1176,7 @@ async function drawRoster(ti,fmt){
 async function drawWeek(w,fmt,sched){
   // series jugadas (con marcador) + por jugar (VS) de la semana; en tabla general va una sola lista
   const done=MATCHES.filter(m=>m.w===w);
-  const pend=(PPV.PENDING||[]).filter(p=>p.w===w).map(p=>({w,a:p.a,b:p.b,c:TEAMS[p.a].c,seq:"",ga:0,gb:0,pend:true}));
+  const pend=(PPV.PENDING||[]).filter(p=>p.w===w).map(p=>({id:p.id,w,a:p.a,b:p.b,c:TEAMS[p.a].c,seq:"",ga:0,gb:0,pend:true})),vc=wkConf(w);
   const wk=done.concat(pend);
   const allPend=!done.length;
   const f=await shareFrame(fmt,cssVar("--volt")||"#FFB62E",sched||allPend?`CALENDARIO`:`SEMANA ${w}`);const {x,W,story,P}=f;let y=f.y0;
@@ -1166,7 +1184,7 @@ async function drawWeek(w,fmt,sched){
   const sweeps=done.filter(m=>m.seq.length===2).length;
   txt(x,sched||allPend?`SEMANA ${w} · ${wk.length} SERIES AL MEJOR DE 3`:pend.length?`${done.length} JUGADAS · ${pend.length} POR JUGAR · ${sweeps} EN 2-0`:`${wk.length} SERIES · ${sweeps} EN 2-0 · ${wk.length-sweeps} A 3 JUEGOS`,`700 ${story?32:26}px ${FL}`,P.VO,"center",W/2,y);y+=story?30:20;
   if(!wk.length){txt(x,"Sin series esta semana",`700 ${story?40:32}px ${FD}`,P.MU,"center",W/2,y+80);return f.cv;}
-  const groups=PPV.GENERAL||CKEYS.length===1?[[null,wk]]:CKEYS.map(c=>[c,wk.filter(m=>m.c===c)]).filter(([,l])=>l.length);
+  const groups=PPV.GENERAL||CKEYS.length===1?[[null,wk]]:CKEYS.map(c=>[c,wk.filter(m=>vc(m.id)===c)]).filter(([,l])=>l.length);
   const hh=groups[0][0]?(story?56:44):0,L=80,R=W-80;
   const avail=f.y1-y-groups.length*(hh+(story?52:38));
   const rh=Math.max(story?70:52,Math.min(story?124:92,Math.floor(avail/Math.max(1,wk.length))));
