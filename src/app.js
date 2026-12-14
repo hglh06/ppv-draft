@@ -268,7 +268,8 @@ function mcard(m,top){
   const dqT=m.dq?TEAMS[m.dq==="teamA"?m.a:m.b]:null;
   const lab=top!==undefined?`Semana ${m.w}${m.dq?" · DQ":""}`:m.dq?`DQ · ${esc(dqT.n)} no se presentó`:(m.seq.length===3?"Final · 3 juegos":"Final · 2-0");
   const ex=top===undefined&&PPV.hooks?.doneExtras?PPV.hooks.doneExtras(m):"";
-  return `<article class="mc ${m.dq?"mc-dq":""} ${top===undefined&&(m.a===ME||m.b===ME)?"mine":""}" data-mi="${m.i}" tabindex="0" style="--c:${CONF[m.c].v}" aria-label="Ver detalle de la serie: ${esc(TEAMS[m.a].n)} ${m.ga}, ${esc(TEAMS[m.b].n)} ${m.gb}"><div class="sides">${mside(m,"a")}${mside(m,"b")}</div><div class="meta">${res}<span class="label">${lab}</span>${m.dq?"":`<div class="rps">${reps}</div>`}${ex}</div></article>`;
+  const ft=(PPV.ALL_MATCHES||[]).find(x=>x.id===m.id)?.feature,ftT=ft?`<span class="feat-tag f-${ft}">${ft==="open"?"⭐ Apertura":"🏁 Cierre de semana"}</span>`:"";
+  return `<article class="mc ${ft?"feat f-"+ft:""} ${m.dq?"mc-dq":""} ${top===undefined&&(m.a===ME||m.b===ME)?"mine":""}" data-mi="${m.i}" tabindex="0" style="--c:${CONF[m.c].v}" aria-label="Ver detalle de la serie: ${esc(TEAMS[m.a].n)} ${m.ga}, ${esc(TEAMS[m.b].n)} ${m.gb}"><div class="sides">${mside(m,"a")}${mside(m,"b")}</div><div class="meta">${top===undefined?ftT:""}${res}<span class="label">${lab}</span>${m.dq?"":`<div class="rps">${reps}</div>`}${ex}</div></article>`;
 }
 const MW_TOTAL=Math.max(WEEKS,PPV.TOTAL_WEEKS||0);const wkHid=w=>!!(PPV.weekHidden&&PPV.weekHidden(w))&&!PPV.PENDING.some(p=>p.w===w)&&!MATCHES.some(m=>m.w===w);
 document.getElementById("weeks").innerHTML=Array.from({length:MW_TOTAL},(_,i)=>`<button type="button" data-w="${i+1}" class="${wkHid(i+1)?"hid":""}"${wkHid(i+1)?` title="Se revela el ${PPV.revealLabel(i+1)}"`:""}><small>Semana</small>${i+1}</button>`).join("");
@@ -299,8 +300,10 @@ function renderMatches(){
   const three=shown.filter(m=>m.seq.length===3).length;
   const games=shown.reduce((s,m)=>s+m.seq.length,0);
   const col=c=>{
-    const list=wk.filter(m=>vc(m.id)===c);
-    const pend=PPV.PENDING.filter(p=>p.w===mWeek&&vc(p.id)===c);
+    // la apertura y el cierre van primero en su columna
+    const fo=id=>({open:0,close:1})[(PPV.ALL_MATCHES||[]).find(x=>x.id===id)?.feature]??2;
+    const list=wk.filter(m=>vc(m.id)===c).sort((x,y)=>fo(x.id)-fo(y.id));
+    const pend=PPV.PENDING.filter(p=>p.w===mWeek&&vc(p.id)===c).sort((x,y)=>fo(x.id)-fo(y.id));
     const playing=new Set(wk.flatMap(m=>[m.a,m.b]).concat(PPV.PENDING.filter(p=>p.w===mWeek).flatMap(p=>[p.a,p.b])).concat((PPV.DQ_BOTH||[]).filter(d=>d.w===mWeek).flatMap(d=>[d.a,d.b])));
     const byes=TEAMS.map((t,i)=>[t,i]).filter(([t,i])=>t.c===c&&!playing.has(i));
     const nSer=list.length+pend.length+(PPV.DQ_BOTH||[]).filter(d=>d.w===mWeek&&vc(d.id)===c).length;
@@ -1663,7 +1666,7 @@ document.getElementById("prBody").addEventListener("click",async e=>{
   const id=o.dataset.pid,p=PPV.PENDING.find(x=>x.id===id);if(!p||prOwn(p)||!prEditable(p.w))return;
   if(PDRAFT[id]===o.dataset.ps)delete PDRAFT[id];else PDRAFT[id]=o.dataset.ps;pdSave();renderPicks();
   const nb=document.querySelector(`#prBody [data-pid="${id}"][data-ps="${o.dataset.ps}"]`);if(nb)nb.focus();});
-safe(()=>renderPicks(),"renderPicks");
+safe(()=>renderPicks(),"renderPicks");window.__renderMatches=()=>renderMatches();
 window.__renderPicks=()=>safe(()=>renderPicks(),"renderPicks");window.__MYPICK=MYPICK;
 
 /* ---------- buscador global ---------- */

@@ -2,7 +2,7 @@
 // sala del draft, archivo de temporadas y mecanica de escape.
 import { supabase, rpc } from "./supabase.js"
 import { renderAdmin } from "./admin.js"
-import { setupCards, renderEmporio, emporioNotice, cardAnnounce, draftSlots, slotLocked, rosterCap, FA_CARDS, askConfirm, cardDef, cardFace } from "./emporio.js"
+import { setupCards, renderEmporio, cardAnnounce, draftSlots, slotLocked, rosterCap, FA_CARDS, askConfirm, cardDef, cardFace } from "./emporio.js"
 import { renderRules, setupRules } from "./reglas.js"
 import { loadSeason } from "./data.js"
 
@@ -221,13 +221,110 @@ function pendingCard(p) {
   const A = team(p.a), B = team(p.b)
   const ok = !P.IS_ARCHIVE && (can("results.approve") || ((p.a === P.ME || p.b === P.ME) && can("team.play")))
   const when = p.at ? new Date(p.at).toLocaleString("es-MX", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "Por jugar"
-  return `<article class="mc pend ${p.a === P.ME || p.b === P.ME ? "mine" : ""}" style="--c:${P.CONF[p.c].v}">
+  const f = featOf(p.id)
+  return `<article class="mc pend ${f ? "feat f-" + f : ""} ${p.a === P.ME || p.b === P.ME ? "mine" : ""}" style="--c:${P.CONF[p.c].v}">
     <div class="sides">
       <div class="side">${window.__crest(A)}<a class="nm" href="#team-${slugT(A)}"><span class="full">${esc(A.n)}</span><span class="short">#${esc(A.ab)}</span></a></div>
       <div class="side">${window.__crest(B)}<a class="nm" href="#team-${slugT(B)}"><span class="full">${esc(B.n)}</span><span class="short">#${esc(B.ab)}</span></a></div>
     </div>
-    <div class="meta"><span class="label">${esc(when)}</span>${sheetBtn(p)}<button type="button" class="btn ghost sm" data-obsp="${p.id}" title="Overlay y pantalla de inicio para transmitir en OBS">🎥 Overlay OBS</button>${p.reported ? `<span class="pill warn">Reporte en revisión</span>` : ok ? `<button type="button" class="btn sm" data-report="${p.id}" title="Lo da de alta el ganador">Reportar victoria</button>` : ""}${!P.IS_ARCHIVE && can("results.approve") ? `<button type="button" class="btn ghost sm dq-btn" data-dq="${p.id}" title="Solo admin: descalificar">🚫 DQ</button>` : ""}</div></article>`
+    <div class="meta">${featTag(p.id)}<span class="label">${esc(when)}</span>${featSet(p.id)}${sheetBtn(p)}<button type="button" class="btn ghost sm" data-obsp="${p.id}" title="Overlay y pantalla de inicio para transmitir en OBS">🎥 Overlay OBS</button>${p.reported ? `<span class="pill warn">Reporte en revisión</span>` : ok ? `<button type="button" class="btn sm" data-report="${p.id}" title="Lo da de alta el ganador">Reportar victoria</button>` : ""}${!P.IS_ARCHIVE && can("results.approve") ? `<button type="button" class="btn ghost sm dq-btn" data-dq="${p.id}" title="Solo admin: descalificar">🚫 DQ</button>` : ""}</div></article>`
 }
+// ---------------- partido de apertura y de cierre de cada semana ----------------
+const FEAT = { open: { ic: "⭐", t: "Apertura", d: "Jueves o viernes" }, close: { ic: "🏁", t: "Cierre de semana", d: "Lunes" } }
+const featOf = id => (P.ALL_MATCHES || []).find(m => m.id === id)?.feature || null
+function featTag(id) { const f = featOf(id); return f ? `<span class="feat-tag f-${f}" title="${FEAT[f].d}">${FEAT[f].ic} ${FEAT[f].t}</span>` : "" }
+// el admin elige cual es la apertura y cual el cierre
+function featSet(id) {
+  if (P.IS_ARCHIVE || !can("results.approve")) return ""
+  const f = featOf(id)
+  return `<div class="feat-set" role="group" aria-label="Marcar partido"><button type="button" class="${f === "open" ? "on" : ""}" data-feat="${id}" data-kind="open" title="${f === "open" ? "Quitar apertura" : "Marcar como apertura (jueves/viernes)"}">⭐ Apertura</button><button type="button" class="${f === "close" ? "on" : ""}" data-feat="${id}" data-kind="close" title="${f === "close" ? "Quitar cierre" : "Marcar como cierre (lunes)"}">🏁 Cierre</button></div>`
+}
+async function setFeat(id, kind) {
+  const cur = featOf(id), to = cur === kind ? null : kind
+  try {
+    await rpc("admin_set_feature", { p_match: id, p_kind: to })
+    const m = P.ALL_MATCHES.find(x => x.id === id)
+    if (to) P.ALL_MATCHES.forEach(x => { if (x.week === m.week && x.feature === to) x.feature = null })
+    m.feature = to
+    toast(to ? `Marcado como ${FEAT[to].t.toLowerCase()} de la semana ${m.week}.` : "Marca quitada.")
+    try { window.__renderMatches?.() } catch (e) { }
+    safeRun(leagueNews)
+  } catch (e) { toast(e.message || String(e)) }
+}
+
+// ---------------- Home y panel: partidos estelares, cartas usadas y movimientos ----------------
+const fdate = d => d ? new Date(d).toLocaleDateString("es-MX", { day: "numeric", month: "short" }) : ""
+function featWeek() {
+  // semana en juego; si ya terminaron sus estelares, la siguiente ya revelada
+  const hid = w => P.weekHidden ? P.weekHidden(w) : false
+  const has = w => (P.ALL_MATCHES || []).some(m => m.week === w && m.feature && (m.stage || "regular") === "regular")
+  const w0 = Math.max(1, P.WEEK_NOW || 1)
+  for (const w of [w0, w0 + 1]) if (has(w) && !hid(w)) return w
+  return null
+}
+function featCard(m, big) {
+  const ia = P.TEAMS.findIndex(t => t.id === m.team_a), ib = P.TEAMS.findIndex(t => t.id === m.team_b); if (ia < 0 || ib < 0) return ""
+  const A = team(ia), B = team(ib), f = FEAT[m.feature], done = m.status === "completed"
+  const ga = (m.games || []).filter(g => g.winner === "teamA").length, gb = (m.games || []).filter(g => g.winner === "teamB").length
+  const side = (t, won) => `<a class="fs-team ${done && !won ? "lose" : ""}" href="#team-${slugT(t)}">${window.__crest(t)}<b>${esc(t.n)}</b></a>`
+  return `<article class="feat-card f-${m.feature} ${big ? "big" : ""}" style="--ca:${P.CONF[A.c].v};--cb:${P.CONF[B.c].v}">
+    <div class="fc-head"><span class="fc-ic">${f.ic}</span><div><span class="label">${f.t} · Semana ${m.week}</span><small>${done ? "Terminado" : f.d}</small></div></div>
+    <div class="fc-vs">${side(A, m.winner === "teamA")}<span class="fc-mid num">${done ? (m.dq ? "DQ" : `${ga}-${gb}`) : "VS"}</span>${side(B, m.winner === "teamB")}</div>
+    ${done ? "" : `<a class="link" href="#matches">Ver en Matches</a>`}</article>`
+}
+function newsCards() {
+  const used = (P.CARD_TABLE || []).filter(c => c.status === "used" && c.card_id).sort((a, b) => new Date(b.used_at || 0) - new Date(a.used_at || 0)).slice(0, 8)
+  if (!P.RULES.cards_enabled) return ""
+  return `<div class="m-card news-card" style="--c:var(--volt)"><span class="label">Cartas usadas</span>
+    ${used.length ? used.map(c => { const d = cardDef(c.card_id), t = P.TEAMS.find(x => x.id === c.team_id)
+      return `<div class="nw-it"><span class="nw-ic">${c.category === "chaos" ? "⚠" : "🃏"}</span><div><b>${esc(t?.n || "?")}</b> usó <b>${esc(d?.name || c.card_id)}</b><small>Jornada ${c.used_week || "?"}${c.used_at ? " · " + fdate(c.used_at) : ""} — ${esc(d?.effect || "")}</small></div></div>` }).join("") : "<p>Nadie ha usado cartas todavía.</p>"}
+    <a class="link" href="#emporio">Ir al Emporio</a></div>`
+}
+const SEEN_TX = "ppvTxSeen"
+function newsMoves(onlyMine) {
+  const me = myTeam(), tn = id => P.TEAMS.find(t => t.id === id)?.n || "?"
+  let seen = 0; try { seen = +localStorage.getItem(SEEN_TX) || 0 } catch (e) { }
+  const ok = (P.TX || []).filter(t => t.status === "approved" && ["trade", "free_agent"].includes(t.type) && (!onlyMine || (me && (t.team_a === me.id || t.team_b === me.id))))
+    .sort((a, b) => new Date(b.approved_at || b.created_at) - new Date(a.approved_at || a.created_at)).slice(0, 8)
+  const it = t => { const at = t.approved_at || t.created_at, nw = new Date(at).getTime() > seen
+    const what = t.type === "trade" ? `<b>${esc(tn(t.team_a))}</b> ⇄ <b>${esc(tn(t.team_b))}</b><small>${esc((t.give || []).join(", "))} por ${esc((t.receive || []).join(", "))}</small>`
+      : `<b>${esc(tn(t.team_a))}</b> ${(t.receive || []).length ? `ficha a ${esc(t.receive.join(", "))}` : `libera a ${esc((t.give || []).join(", "))}`}<small>${(t.receive || []).length && (t.give || []).length ? `Suelta a ${esc(t.give.join(", "))}` : "Free agency"}${t.card_id ? ` · 🃏 ${esc(cardDef(t.card_id)?.name || "")}` : ""}</small>`
+    return `<div class="nw-it"><span class="nw-ic">${t.type === "trade" ? "⇄" : "✚"}</span><div>${what}<small>Aprobado el ${fdate(at)}${nw ? ' <span class="pill ok">Nuevo</span>' : ""}</small></div></div>` }
+  return `<div class="m-card news-card" style="--c:var(--verde)"><span class="label">${onlyMine ? "Tus movimientos aprobados" : "Movimientos aprobados"}</span>
+    ${ok.length ? ok.map(it).join("") : "<p>Sin movimientos aprobados todavía.</p>"}<a class="link" href="#trades">Ver todo en Trades</a></div>`
+}
+function leagueNews() {
+  if (P.IS_ARCHIVE) return
+  const w = featWeek(), fm = w ? ["open", "close"].map(k => (P.ALL_MATCHES || []).find(m => m.week === w && m.feature === k && (m.stage || "regular") === "regular")).filter(Boolean) : []
+  // Home: estelares arriba (despues de la franja) y cartas + movimientos mas abajo
+  const home = document.getElementById("page-home")
+  if (home) {
+    home.querySelectorAll(".chaos-note").forEach(n => n.remove())
+    let fs = document.getElementById("homeFeat")
+    if (fm.length) {
+      if (!fs) { fs = document.createElement("section"); fs.id = "homeFeat"; fs.className = "block feat-sec"; (home.querySelector(".strip") || home.querySelector(".hero"))?.after(fs) }
+      fs.innerHTML = `<div class="wrap"><div class="sec-head"><div><div class="label">Semana ${w} · partidos estelares</div><h2>Apertura y <em>cierre</em> de la semana</h2></div><a class="link" href="#matches">Ver todos los matches</a></div>
+        <div class="feat-grid">${fm.map(m => featCard(m, true)).join("")}</div></div>`
+    } else if (fs) fs.remove()
+    let ns = document.getElementById("homeNews")
+    if (!ns) { ns = document.createElement("section"); ns.id = "homeNews"; ns.className = "block news-sec"; ns.style.paddingTop = "0"
+      const tbl = home.querySelector("#tables")?.closest("section"); (tbl || home.querySelector(".strip"))?.after(ns) }
+    ns.innerHTML = `<div class="wrap"><div class="sec-head"><div><div class="label">Lo último de la liga</div><h2>Cartas y <em>movimientos</em></h2></div></div>
+      <div class="news-grid">${newsCards()}${newsMoves(false)}</div></div>`
+  }
+  // Panel del trainer
+  const host = document.querySelector("#page-mi-equipo .s-body")
+  if (host && P.ME >= 0) {
+    let ps = document.getElementById("mineNews")
+    if (!ps) { ps = document.createElement("section"); ps.id = "mineNews"; ps.className = "news-sec"; const live = document.getElementById("mineLive"); live ? live.after(ps) : host.append(ps) }
+    ps.innerHTML = `<div class="sec-head"><div><div class="label">Lo último de la liga</div><h2>Estelares, cartas y <em>movimientos</em></h2></div></div>
+      ${fm.length ? `<div class="feat-grid sm">${fm.map(m => featCard(m, false)).join("")}</div>` : ""}
+      <div class="news-grid">${newsCards()}${newsMoves(false)}</div>`
+  }
+}
+// al entrar a Home o al panel, lo que ya se vio deja de marcarse como nuevo
+window.addEventListener("hashchange", () => { if (["#home", "", "#mi-equipo"].includes(location.hash)) setTimeout(() => { try { localStorage.setItem(SEEN_TX, String(Date.now())) } catch (e) { } }, 4000) })
+
 // series ya aprobadas: team sheets para todos y, si fue DQ, el admin lo puede quitar
 function doneExtras(m) {
   if (!m.id) return ""
@@ -916,7 +1013,7 @@ function renderPosts() {
 export function installHooks(ppv) {
   P = ppv
   P.hooks = {
-    logout, requestFA, pendingCard, doneExtras, dqBothCard, nextSeries, pendingSummary, savePick, lockPicks, saveNick, recovery: () => renderLogin("recovery"), renderFA,
+    logout, requestFA, pendingCard, doneExtras, dqBothCard, nextSeries, leagueNews, pendingSummary, savePick, lockPicks, saveNick, recovery: () => renderLogin("recovery"), renderFA,
     authError: m => { renderLogin("reset"); const el = document.getElementById("lgMsg"); if (el) { el.className = "msg-err"; el.textContent = m } },
     pages: {
       login: () => renderLogin(), mine: minePage, trades: () => renderWaivers(), temporadas: seasonsPage, emporio: renderEmporio, reglas: () => renderRules(P),
@@ -931,11 +1028,12 @@ export function afterApp(ppv) {
   document.addEventListener("click", e => { const b = e.target.closest("[data-report]"); if (b) openReport(b.dataset.report)
     const sb = e.target.closest("[data-sheet]"); if (sb) openSheet(sb.dataset.sheet)
     const dq = e.target.closest("[data-dq]"); if (dq) openDQ(dq.dataset.dq)
+    const ft = e.target.closest("[data-feat]"); if (ft) setFeat(ft.dataset.feat, ft.dataset.kind)
     const udq = e.target.closest("[data-undodq]"); if (udq) undoDQ(udq.dataset.undodq)
     const rv = e.target.closest("[data-revive]"); if (rv) useRevive(rv.dataset.revive)
     if (e.target.closest("[data-editprof]")) openProfileEdit() })
   safeRun(loadMyProfileReq)
-  safeRun(mineExtras); safeRun(draftRoom); safeRun(renderPosts); safeRun(revealNote); safeRun(emporioNotice); safeRun(cardAnnounce); safeRun(predCoinsNote); safeRun(predPendingCard); safeRun(draftPoll); safeRun(hofRecords); safeRun(predRefresh)
+  safeRun(mineExtras); safeRun(draftRoom); safeRun(renderPosts); safeRun(revealNote); safeRun(leagueNews); safeRun(cardAnnounce); safeRun(predCoinsNote); safeRun(predPendingCard); safeRun(draftPoll); safeRun(hofRecords); safeRun(predRefresh)
   if (["#login", "#admin", "#temporadas", "#emporio", "#reglas"].includes(location.hash)) window.PPV_ROUTE?.()
 }
 
