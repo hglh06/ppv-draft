@@ -54,7 +54,9 @@ function applyChrome(P) {
     } else {
       const [name, g, k, d, ti, shiny] = top
       mvp.querySelector(".label").textContent = `Lider en KOs · Temporada ${S.number}`
-      mvp.querySelector("h3").textContent = (shiny ? "✦ " : "") + name
+      const nk = ti != null ? P.NICKS?.[ti]?.[name] : ""
+      const h3 = mvp.querySelector("h3"); h3.textContent = (shiny ? "✦ " : "") + (nk || name)
+      if (nk) { const sm = document.createElement("small"); sm.className = "sp-mvp"; sm.textContent = (shiny ? "✦ " : "") + name; h3.textContent = nk; h3.append(sm) }
       const img = mvp.querySelector(".mvp-art"), id = window.__POKE_IDS?.[name]
       if (img) { if (P.SPRITE[name]) { img.src = P.SPRITE[name]; img.classList.add("boxi") } else img.remove() }
       const b = mvp.querySelectorAll(".kd b")

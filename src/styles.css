@@ -2121,3 +2121,5 @@ img[data-anim-on]:not(.anim-none){animation:none !important}
 .news-card .link,.feat-card .link{display:inline-block;width:fit-content;margin-top:10px}
 #mineNews{margin-top:28px}
 .bar .p .bar-tm{color:var(--mute);font-size:.72em;font-weight:700;margin-left:4px}
+.mon-nk{display:inline-flex;flex-direction:column;line-height:1.05;vertical-align:middle}
+.mon-nk .sp-nick{font-size:.68em;font-weight:600;color:var(--mute);letter-spacing:.02em;text-transform:none}
