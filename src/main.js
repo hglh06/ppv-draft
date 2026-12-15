@@ -53,6 +53,7 @@ function applyChrome(P) {
       mvp.innerHTML = `<div><div class="label">Lider en KOs · ${label}</div><h3>Por definir</h3><p style="color:var(--mute)">Cuando se juegue la primera semana aqui aparece el Pokemon con mas KOs.</p></div>`
     } else {
       const [name, g, k, d, ti, shiny] = top
+      mvp.dataset.k = k
       mvp.querySelector(".label").textContent = `Lider en KOs · Temporada ${S.number}`
       const nk = ti != null ? P.NICKS?.[ti]?.[name] : ""
       const h3 = mvp.querySelector("h3"); h3.textContent = (shiny ? "✦ " : "") + (nk || name)

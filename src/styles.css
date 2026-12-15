@@ -188,7 +188,7 @@ section.block{padding-block:72px}
 /* leaderboard */
 .lead{display:grid;grid-template-columns:1.1fr 1fr;gap:24px;align-items:stretch}
 .mvp{position:relative;overflow:hidden;background:var(--volt);color:var(--ink);padding:28px;display:flex;flex-direction:column;justify-content:space-between;min-height:340px}
-.mvp::before{content:"24";position:absolute;right:-10px;bottom:-60px;font-family:var(--f-display);font-weight:900;font-size:22rem;line-height:1;color:transparent;-webkit-text-stroke:3px color-mix(in srgb,var(--ink) 22%,transparent)}
+.mvp::before{content:attr(data-k);position:absolute;right:-10px;bottom:-60px;font-family:var(--f-display);font-weight:900;font-size:22rem;line-height:1;color:transparent;-webkit-text-stroke:3px color-mix(in srgb,var(--ink) 22%,transparent)}
 .mvp .label{color:var(--ink)}
 .mvp h3{font-family:var(--f-display);font-weight:900;text-transform:uppercase;font-size:clamp(3rem,7vw,5.2rem);line-height:.85;margin:10px 0 0;position:relative}
 .mvp .kd{display:flex;gap:28px;position:relative;flex-wrap:wrap}
@@ -2123,3 +2123,8 @@ img[data-anim-on]:not(.anim-none){animation:none !important}
 .bar .p .bar-tm{color:var(--mute);font-size:.72em;font-weight:700;margin-left:4px}
 .mon-nk{display:inline-flex;flex-direction:column;line-height:1.05;vertical-align:middle}
 .mon-nk .sp-nick{font-size:.68em;font-weight:600;color:var(--mute);letter-spacing:.02em;text-transform:none}
+
+/* lideres en KOs: nombre completo siempre, barra chica */
+.bar{grid-template-columns:24px minmax(0,1fr) clamp(50px,22%,110px) 36px}
+.bar .p{white-space:normal;overflow:visible;text-overflow:clip;display:flex;align-items:center;gap:6px;flex-wrap:wrap;line-height:1.15;min-width:0}
+.bar .t{height:8px}
