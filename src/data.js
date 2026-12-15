@@ -184,14 +184,18 @@ export async function loadSeason(season, session) {
   const CHAMPIONS_ID = {}; TEAMS.forEach((t, i) => { if (t.champions_id) CHAMPIONS_ID[i] = t.champions_id })
 
   // ---------- leaderboard ----------
+  // cada Pokemon cuenta por equipo: el normal y su copia shiny en otro equipo son entradas distintas
   const agg = {}
+  const isCopy = (tid, n) => rosters.some(r => r.team_id === tid && r.pokemon?.name === n && r.is_copy)
   stats.forEach(s => {
-    const o = agg[s.pokemon_name] = agg[s.pokemon_name] || { n: s.pokemon_name, g: 0, k: 0, d: 0 }
+    const key = (s.team_id || "") + "|" + s.pokemon_name
+    const o = agg[key] = agg[key] || { n: s.pokemon_name, ti: IDX[s.team_id] ?? null, shiny: isCopy(s.team_id, s.pokemon_name), g: 0, k: 0, d: 0 }
     o.g++; o.k += s.kills; o.d += s.deaths
   })
   const lead = Object.values(agg).sort((a, b) => b.k - a.k || a.d - b.d || a.n.localeCompare(b.n))
-  const MONS_FULL = lead.slice(0, 20).map(m => [m.n, m.g, m.k, m.d])
-  const MONS = lead.slice(0, 8).map(m => [m.n, m.k, +(m.k / (m.d || 1)).toFixed(2)])
+  const MONS_FULL = lead.slice(0, 20).map(m => [m.n, m.g, m.k, m.d, m.ti, m.shiny])
+  const MONS = lead.slice(0, 8).map(m => [m.n, m.k, +(m.k / (m.d || 1)).toFixed(2), m.ti, m.shiny])
+  const KD_BEST = lead.filter(m => m.g >= 2).sort((a, b) => b.k / (b.d || 1) - a.k / (a.d || 1) || b.k - a.k)[0] || null
 
   // ---------- draft ----------
   const order = (orderQ.data || []).filter(o => IDX[o.team_id] != null)
@@ -264,7 +268,7 @@ export async function loadSeason(season, session) {
     FORMAT, GENERAL, CKEYS: KEYS, TOTAL_WEEKS, weekHidden, revealLabel, revealAt, predDeadline, PRED_LOCKS, DRAFT_SHINY, CARD_DEFS, CARD_TABLE, WEEK_NOW, CHAOS, MY_LEDGER, MY_COINS, RESTS, ITEMS, COINS,
     SEASON: season, RULES, CONF, CONFS: confs, TEAMS, ABBR, UNASSIGNED: unassigned,
     RAW_MATCHES, MATCH_IDS, GAMES, DQ_BOTH, PENDING, WEEKS, PROFILES, CHAMPIONS_ID,
-    MONS, MONS_FULL, POOL, SPRITE, POINTS, TYPES, DRAFT_ORDER, DRAFT_ROUNDS, PLAYOFFS, SEEDS, HOF,
+    MONS, MONS_FULL, KD_BEST, POOL, SPRITE, POINTS, TYPES, DRAFT_ORDER, DRAFT_ROUNDS, PLAYOFFS, SEEDS, HOF,
     TX: txQ.data || [], WAIVERS: waiversQ.data || [], ESCAPES: escQ.data || [],
     // proximo evento: el que configura el admin mientras no haya pasado (12 h de gracia); si ya paso, el siguiente revelado de jornada o cierre de pronosticos
     NEXT_EVENT: (() => {

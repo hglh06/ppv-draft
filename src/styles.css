@@ -217,7 +217,7 @@ section.block{padding-block:72px}
 @media (max-width:800px){.pillars{grid-template-columns:1fr}.pill+.pill{border-left:0;border-top:1px solid var(--line)}}
 
 /* season format */
-.format{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.format{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .step{background:var(--ink-2);padding:20px 22px 22px;clip-path:polygon(0 0,calc(100% - 18px) 0,100% 50%,calc(100% - 18px) 100%,0 100%,18px 50%);padding-left:36px;min-width:0}
 .step:first-child{clip-path:polygon(0 0,calc(100% - 18px) 0,100% 50%,calc(100% - 18px) 100%,0 100%);padding-left:22px}
 .step.now{background:var(--volt);color:var(--ink)}
@@ -225,7 +225,7 @@ section.block{padding-block:72px}
 .step h3{font-family:var(--f-display);font-weight:900;text-transform:uppercase;font-size:1.7rem;margin:4px 0 4px;line-height:1}
 .step p{margin:0;font-size:.92rem;color:var(--mute)}
 .step.now p{color:var(--ink)}
-@media (max-width:860px){.format{grid-template-columns:1fr 1fr}.step,.step:first-child{clip-path:none;padding-left:22px}}
+@media (max-width:860px){.format{grid-template-columns:1fr}.step,.step:first-child{clip-path:none;padding-left:22px}}
 @media (max-width:480px){.format{grid-template-columns:1fr}}
 
 footer.site{border-top:1px solid var(--line);background:linear-gradient(180deg,var(--ink-2),var(--ink));color:var(--mute);font-size:.9rem;margin-top:24px}
@@ -2120,3 +2120,4 @@ img[data-anim-on]:not(.anim-none){animation:none !important}
 .news-card .nw-it small{display:block;color:var(--mute);margin-top:2px;line-height:1.35}
 .news-card .link,.feat-card .link{display:inline-block;width:fit-content;margin-top:10px}
 #mineNews{margin-top:28px}
+.bar .p .bar-tm{color:var(--mute);font-size:.72em;font-weight:700;margin-left:4px}

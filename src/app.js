@@ -102,7 +102,8 @@ document.getElementById("tables").innerHTML=CKEYS.map(c=>`
 
 /* bars */
 const max=(MONS[0]||[0,1])[1]||1;
-document.getElementById("bars").innerHTML=MONS.map((m,i)=>`<div class="bar ${i===0?"top":""}"><span class="i num">${i+1}</span><span class="p">${box(m[0],"spr-s")}${m[0]}</span><span class="t"><i style="width:${m[1]/max*100}%;animation-delay:${i*.06}s"></i></span><span class="v num">${m[1]}</span></div>`).join("")+`<div class="note">Mejor K/D de la temporada: <strong style="color:var(--volt)">Ceruledge, 8.00</strong> (16 KOs, 2 caidas)</div>`;
+const KB=PPV.KD_BEST,monTeam=m=>m[3]!=null&&TEAMS[m[3]]?` <small class="bar-tm">#${esc(TEAMS[m[3]].ab)}</small>`:"";
+document.getElementById("bars").innerHTML=MONS.map((m,i)=>`<div class="bar ${i===0?"top":""}"><span class="i num">${i+1}</span><span class="p">${box(m[0],"spr-s")}${m[4]?"✦ ":""}${m[0]}${monTeam(m)}</span><span class="t"><i style="width:${m[1]/max*100}%;animation-delay:${i*.06}s"></i></span><span class="v num">${m[1]}</span></div>`).join("")+(KB?`<div class="note">Mejor K/D de la temporada (mín. 2 partidas): <strong style="color:var(--volt)">${KB.shiny?"✦ ":""}${esc(KB.n)}${KB.ti!=null&&TEAMS[KB.ti]?` (#${esc(TEAMS[KB.ti].ab)})`:""}, ${(KB.k/(KB.d||1)).toFixed(2)}</strong> (${KB.k} KOs, ${KB.d} caídas)</div>`:"");
 
 /* teams page */
 safe(()=>document.getElementById("confsum").innerHTML=CKEYS.map(c=>{const l=by(c)[0]||{n:"Por definir",w:0,l:0,pts:0,d:0,ph:true,h:[0,0]};return `<div class="cs" style="--c:${CONF[c].v}"><div><span class="label">Conferencia</span><b style="color:${CONF[c].v}">${CONF[c].name}</b></div><div class="lead-t"><span class="label">${by(c).length} equipos · Lider</span><div>${esc(l.n)} ${l.w}-${l.l}</div></div></div>`}).join(""),"confsum");
@@ -157,7 +158,7 @@ addEventListener("keydown",e=>{if(e.key==="Escape"&&!drawer.hidden)closeD();});
 /* standings */
 const sign=x=>x>0?"+"+x:""+x;
 TEAMS.slice().sort((a,b)=>b.pts-a.pts||b.d-a.d||a.n.localeCompare(b.n)).forEach((t,i)=>t.gr=i+1);
-const MONS_FULL=PPV.MONS_FULL.map(([n,g,k,d])=>({n,g,k,d,kd:k/(d||1)}));
+const MONS_FULL=PPV.MONS_FULL.map(([n,g,k,d,ti,shiny])=>({n,g,k,d,ti,shiny,kd:k/(d||1)}));
 const SDEF={rank:1,n:1,w:-1,l:1,d:-1,pts:-1};
 let sView="conf",sKey="rank",sDir=1;
 const sortBy=(list,key,dir,tie)=>list.slice().sort((a,b)=>{const x=a[key],y=b[key];const r=typeof x==="string"?x.localeCompare(y):x-y;return (dir===1?r:-r)||tie(a,b);});
@@ -391,8 +392,9 @@ function wireRosterAnim(root){
 function monConf(n){try{const o=OWNER[n];return o!=null?CONF[TEAMS[o].c].v:"";}catch(e){return "";}}
 function nickOf(n){try{const o=OWNER[n];return o!=null?getNick(o,n):"";}catch(e){return "";}}
 function refreshLeaderNicks(){
-  const h=document.querySelector(".mvp h3");if(h){const nk=nickOf("Blastoise");h.innerHTML=nk?`${esc(nk)}<small class="sp-mvp">Blastoise</small>`:"Blastoise";}
-  const mt=document.getElementById("mvpTeam");if(mt){let o=null;try{o=OWNER[MONS[0][0]];}catch(e){}mt.innerHTML=o!=null?`${crest(TEAMS[o])}<div><small>Equipo actual</small><a href="#team-${slug(TEAMS[o])}">${esc(TEAMS[o].n)}</a></div>`:"<div><small>Equipo actual</small><span>Agente libre</span></div>";}
+  const top=MONS[0];if(!top)return;
+  const h=document.querySelector(".mvp h3");if(h){let nk="";try{nk=top[3]!=null?getNick(top[3],top[0]):"";}catch(e){}const nm=(top[4]?"✦ ":"")+esc(top[0]);h.innerHTML=nk?`${esc(nk)}<small class="sp-mvp">${nm}</small>`:nm;}
+  const mt=document.getElementById("mvpTeam");if(mt){let o=top[3]??null;mt.innerHTML=o!=null?`${crest(TEAMS[o])}<div><small>Equipo actual</small><a href="#team-${slug(TEAMS[o])}">${esc(TEAMS[o].n)}</a></div>`:"<div><small>Equipo actual</small><span>Agente libre</span></div>";}
 }
 /* apodos de Pokemon (demo: se guardan en este navegador; en el sitio real irian a la base de datos) */
 let NICKS=PPV.NICKS||{};
@@ -1096,16 +1098,16 @@ async function drawLeaders(fmt){
   const [big,...bx]=await Promise.all([sprImg(top.n),...list.slice(1).map(m=>boxImg(m.n))]);
   txt(x,"POKEMON LEADERBOARD · KOs",`700 ${story?32:26}px ${FL}`,P.VO,"center",W/2,y);y+=story?30:20;
   const bh=story?320:230;x.fillStyle=P.INK2;x.fillRect(80,y,W-160,bh);x.strokeStyle=P.VO;x.lineWidth=4;x.strokeRect(80,y,W-160,bh);
-  fit(x,big,80+bh/2+10,y+bh/2,bh-20,true);const tx=80+bh+30,ow=OWNER[top.n];
+  fit(x,big,80+bh/2+10,y+bh/2,bh-20,true);const tx=80+bh+30,ow=top.ti??OWNER[top.n];
   txt(x,"#1 · MVP DE LA TEMPORADA",`700 ${story?28:22}px ${FL}`,P.VO,"left",tx,y+bh*.22);
-  txt(x,(nickOf(top.n)||top.n).toUpperCase(),`900 ${story?84:62}px ${FD}`,P.CH,"left",tx,y+bh*.48);
+  txt(x,((top.shiny?"✦ ":"")+(nickOf(top.n)||top.n)).toUpperCase(),`900 ${story?84:62}px ${FD}`,P.CH,"left",tx,y+bh*.48);
   txt(x,`${nickOf(top.n)?top.n+" · ":""}${top.k} KOs · ${(top.k/top.d).toFixed(2)} K/D`,`600 ${story?32:26}px ${FB}`,P.MU,"left",tx,y+bh*.66);
   x.font=`800 ${story?36:28}px ${FD}`;txt(x,ow!=null?ell(x,"EN #"+TEAMS[ow].ab+" · "+TEAMS[ow].n.toUpperCase(),W-80-tx-20):"AGENTE LIBRE",`800 ${story?36:28}px ${FD}`,ow!=null?confHex(TEAMS[ow].c):P.MU,"left",tx,y+bh*.86);
   y+=bh+(story?30:20);
   const rh=story?120:86,mx=list[0].k;
   list.slice(1).forEach((m,k)=>{x.fillStyle=k%2?P.INK2:P.INK3;x.fillRect(80,y,W-160,rh-8);const cy=y+(rh-8)/2;
     txt(x,String(k+2),`900 ${story?40:34}px ${FD}`,P.MU,"left",104,cy+13);fit(x,bx[k],190,cy,rh-20,true);
-    const o=OWNER[m.n];txt(x,m.n.toUpperCase(),`800 ${story?38:32}px ${FD}`,P.CH,"left",250,cy+(o!=null?2:12));if(o!=null)txt(x,"#"+TEAMS[o].ab,`700 ${story?24:20}px ${FL}`,P.MU,"left",250,cy+(story?32:28));
+    const o=m.ti??OWNER[m.n];txt(x,((m.shiny?"✦ ":"")+m.n).toUpperCase(),`800 ${story?38:32}px ${FD}`,P.CH,"left",250,cy+(o!=null?2:12));if(o!=null)txt(x,"#"+TEAMS[o].ab,`700 ${story?24:20}px ${FL}`,P.MU,"left",250,cy+(story?32:28));
     const bx0=story?620:600,bw=(story?280:290)*m.k/mx;const gr=x.createLinearGradient(bx0,0,bx0+bw,0);gr.addColorStop(0,P.RO);gr.addColorStop(1,P.VE);x.fillStyle=gr;x.fillRect(bx0,cy-8,bw,16);
     txt(x,String(m.k),`900 ${story?44:36}px ${FD}`,P.CH,"right",W-104,cy+15);y+=rh;});
   return f.cv;
@@ -1709,7 +1711,7 @@ function renderHomeExtras(){document.getElementById("homePower").innerHTML=power
 safe(()=>renderHomeExtras(),"renderHomeExtras");
 /* leaderboard: cada Pokemon destacado toma el color de la conferencia de su equipo */
 (()=>{const cc=n=>{const o=OWNER[n];return o!=null?CONF[TEAMS[o].c].v:null;};
-  const kdN=(MONS_FULL.slice().sort((a,b)=>b.kd-a.kd)[0]||{}).n,st=document.querySelector("#bars .note strong");if(st&&cc(kdN))st.style.color=cc(kdN);
+  const kdN=(PPV.KD_BEST||{}).n,st=document.querySelector("#bars .note strong");if(st&&cc(kdN))st.style.color=cc(kdN);
   document.querySelectorAll("#mtiles .mt").forEach(t=>{const c=cc(t.querySelector("strong").textContent.trim());if(c)t.style.setProperty("--c",c);});
   document.querySelectorAll("#bars .bar").forEach((b,i)=>{const c=MONS[i]&&cc(MONS[i][0]);const t=b.querySelector(".t i");if(c&&t)t.style.setProperty("--bc",c);});
   const tp=document.querySelector("#bars .bar.top .p");if(tp&&MONS[0]&&cc(MONS[0][0]))tp.style.color=cc(MONS[0][0]);})();

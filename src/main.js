@@ -39,7 +39,7 @@ function applyChrome(P) {
   const vals = [n, P.CONFS.length || 2, P.WEEKS || P.RULES.regular_weeks || "—", P.RULES.playoff_teams || 8]
   stats.forEach((b, i) => { if (vals[i] != null) b.textContent = vals[i] })
   // fase actual en "Del draft al titulo"
-  const phase = { setup: 0, draft: 0, regular: 1, playoffs: 3, finished: 3 }[S.status] ?? 0
+  const phase = { setup: 0, draft: 0, regular: 1, playoffs: 2, finished: 2 }[S.status] ?? 0
   document.querySelectorAll("#page-home .format .step").forEach((s, i) => {
     s.classList.toggle("now", i === phase)
     const lab = s.querySelector(".label"); if (lab) lab.textContent = i === phase ? (S.status === "finished" ? "Terminado" : "En curso") : `Fase ${i + 1}`
@@ -52,9 +52,9 @@ function applyChrome(P) {
     if (!top) {
       mvp.innerHTML = `<div><div class="label">Lider en KOs · ${label}</div><h3>Por definir</h3><p style="color:var(--mute)">Cuando se juegue la primera semana aqui aparece el Pokemon con mas KOs.</p></div>`
     } else {
-      const [name, g, k, d] = top
+      const [name, g, k, d, ti, shiny] = top
       mvp.querySelector(".label").textContent = `Lider en KOs · Temporada ${S.number}`
-      mvp.querySelector("h3").textContent = name
+      mvp.querySelector("h3").textContent = (shiny ? "✦ " : "") + name
       const img = mvp.querySelector(".mvp-art"), id = window.__POKE_IDS?.[name]
       if (img) { if (P.SPRITE[name]) { img.src = P.SPRITE[name]; img.classList.add("boxi") } else img.remove() }
       const b = mvp.querySelectorAll(".kd b")
