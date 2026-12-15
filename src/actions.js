@@ -230,14 +230,14 @@ function pendingCard(p) {
     <div class="meta">${featTag(p.id)}<span class="label">${esc(when)}</span>${featSet(p.id)}${sheetBtn(p)}<button type="button" class="btn ghost sm" data-obsp="${p.id}" title="Overlay y pantalla de inicio para transmitir en OBS">🎥 Overlay OBS</button>${p.reported ? `<span class="pill warn">Reporte en revisión</span>` : ok ? `<button type="button" class="btn sm" data-report="${p.id}" title="Lo da de alta el ganador">Reportar victoria</button>` : ""}${!P.IS_ARCHIVE && can("results.approve") ? `<button type="button" class="btn ghost sm dq-btn" data-dq="${p.id}" title="Solo admin: descalificar">🚫 DQ</button>` : ""}</div></article>`
 }
 // ---------------- partido de apertura y de cierre de cada semana ----------------
-const FEAT = { open: { ic: "⭐", t: "Apertura", d: "Jueves o viernes" }, close: { ic: "🏁", t: "Cierre de semana", d: "Lunes" } }
+const FEAT = { open: { ic: "🌙", t: "Thursday Night PPV", d: "Jueves o viernes" }, close: { ic: "🌙", t: "Monday Night PPV", d: "Lunes" } }
 const featOf = id => (P.ALL_MATCHES || []).find(m => m.id === id)?.feature || null
 function featTag(id) { const f = featOf(id); return f ? `<span class="feat-tag f-${f}" title="${FEAT[f].d}">${FEAT[f].ic} ${FEAT[f].t}</span>` : "" }
 // el admin elige cual es la apertura y cual el cierre
 function featSet(id) {
   if (P.IS_ARCHIVE || !can("results.approve")) return ""
   const f = featOf(id)
-  return `<div class="feat-set" role="group" aria-label="Marcar partido"><button type="button" class="${f === "open" ? "on" : ""}" data-feat="${id}" data-kind="open" title="${f === "open" ? "Quitar apertura" : "Marcar como apertura (jueves/viernes)"}">⭐ Apertura</button><button type="button" class="${f === "close" ? "on" : ""}" data-feat="${id}" data-kind="close" title="${f === "close" ? "Quitar cierre" : "Marcar como cierre (lunes)"}">🏁 Cierre</button></div>`
+  return `<div class="feat-set" role="group" aria-label="Marcar partido"><button type="button" class="${f === "open" ? "on" : ""}" data-feat="${id}" data-kind="open" title="${f === "open" ? "Quitar Thursday Night PPV" : "Marcar como Thursday Night PPV (jueves/viernes)"}">Thursday Night</button><button type="button" class="${f === "close" ? "on" : ""}" data-feat="${id}" data-kind="close" title="${f === "close" ? "Quitar Monday Night PPV" : "Marcar como Monday Night PPV (lunes)"}">Monday Night</button></div>`
 }
 async function setFeat(id, kind) {
   const cur = featOf(id), to = cur === kind ? null : kind
@@ -246,7 +246,7 @@ async function setFeat(id, kind) {
     const m = P.ALL_MATCHES.find(x => x.id === id)
     if (to) P.ALL_MATCHES.forEach(x => { if (x.week === m.week && x.feature === to) x.feature = null })
     m.feature = to
-    toast(to ? `Marcado como ${FEAT[to].t.toLowerCase()} de la semana ${m.week}.` : "Marca quitada.")
+    toast(to ? `Marcado como ${FEAT[to].t} de la semana ${m.week}.` : "Marca quitada.")
     try { window.__renderMatches?.() } catch (e) { }
     safeRun(leagueNews)
   } catch (e) { toast(e.message || String(e)) }
@@ -303,7 +303,7 @@ function leagueNews() {
     let fs = document.getElementById("homeFeat")
     if (fm.length) {
       if (!fs) { fs = document.createElement("section"); fs.id = "homeFeat"; fs.className = "block feat-sec"; (home.querySelector(".strip") || home.querySelector(".hero"))?.after(fs) }
-      fs.innerHTML = `<div class="wrap"><div class="sec-head"><div><div class="label">Semana ${w} · partidos estelares</div><h2>Apertura y <em>cierre</em> de la semana</h2></div><a class="link" href="#matches">Ver todos los matches</a></div>
+      fs.innerHTML = `<div class="wrap"><div class="sec-head"><div><div class="label">Semana ${w} · partidos estelares</div><h2>Thursday Night <em>PPV</em> · Monday Night <em>PPV</em></h2></div><a class="link" href="#matches">Ver todos los matches</a></div>
         <div class="feat-grid">${fm.map(m => featCard(m, true)).join("")}</div></div>`
     } else if (fs) fs.remove()
     let ns = document.getElementById("homeNews")

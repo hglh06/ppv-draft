@@ -269,7 +269,7 @@ function mcard(m,top){
   const dqT=m.dq?TEAMS[m.dq==="teamA"?m.a:m.b]:null;
   const lab=top!==undefined?`Semana ${m.w}${m.dq?" · DQ":""}`:m.dq?`DQ · ${esc(dqT.n)} no se presentó`:(m.seq.length===3?"Final · 3 juegos":"Final · 2-0");
   const ex=top===undefined&&PPV.hooks?.doneExtras?PPV.hooks.doneExtras(m):"";
-  const ft=(PPV.ALL_MATCHES||[]).find(x=>x.id===m.id)?.feature,ftT=ft?`<span class="feat-tag f-${ft}">${ft==="open"?"⭐ Apertura":"🏁 Cierre de semana"}</span>`:"";
+  const ft=(PPV.ALL_MATCHES||[]).find(x=>x.id===m.id)?.feature,ftT=ft?`<span class="feat-tag f-${ft}">${ft==="open"?"🌙 Thursday Night PPV":"🌙 Monday Night PPV"}</span>`:"";
   return `<article class="mc ${ft?"feat f-"+ft:""} ${m.dq?"mc-dq":""} ${top===undefined&&(m.a===ME||m.b===ME)?"mine":""}" data-mi="${m.i}" tabindex="0" style="--c:${CONF[m.c].v}" aria-label="Ver detalle de la serie: ${esc(TEAMS[m.a].n)} ${m.ga}, ${esc(TEAMS[m.b].n)} ${m.gb}"><div class="sides">${mside(m,"a")}${mside(m,"b")}</div><div class="meta">${top===undefined?ftT:""}${res}<span class="label">${lab}</span>${m.dq?"":`<div class="rps">${reps}</div>`}${ex}</div></article>`;
 }
 const MW_TOTAL=Math.max(WEEKS,PPV.TOTAL_WEEKS||0);const wkHid=w=>!!(PPV.weekHidden&&PPV.weekHidden(w))&&!PPV.PENDING.some(p=>p.w===w)&&!MATCHES.some(m=>m.w===w);
