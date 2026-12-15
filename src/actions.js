@@ -118,7 +118,7 @@ async function openSheet(matchId) {
     return `<div class="sh-view"><h4>${esc(t.n)}</h4>${sh.paste ? `<pre class="sh-paste">${esc(sh.paste)}</pre>` : ""}${urls[t.id] ? `<a href="${urls[t.id]}" target="_blank" rel="noopener"><img class="sh-img" src="${urls[t.id]}" alt="Team sheet de ${esc(t.n)}"></a>` : ""}</div>` }
   const myDL = mineSide ? meSt.deadline : st[0]?.deadline
   const late = myDL && new Date(myDL) < new Date()
-  const win = `<p class="sh-win">🗓 Se sube del <b>${fmtDL(opensAt)}</b> al <b>${fmtDL(myDL)}</b> (hora del centro de México).</p>`
+  const win = !opensAt && !myDL ? "" : `<p class="sh-win">🗓 ${opensAt ? `Se sube desde el <b>${fmtDL(opensAt)}</b>` : "Se puede subir desde ya"}${myDL ? ` hasta el <b>${fmtDL(myDL)}</b>` : ", sin hora límite"} (hora del centro de México).</p>`
   // boton de revelar: aparece a los dos en cuanto los dos subieron
   const reveal = !mineSide || open ? "" : !meSt.uploaded ? ""
     : !rvSt.uploaded ? `<div class="sh-reveal wait"><b>🔒 Tu team sheet está guardado y solo tú lo puedes ver.</b><span>Cuando ${esc(rival.n)} suba el suyo, a los dos les aparece el botón para revelar.</span></div>`

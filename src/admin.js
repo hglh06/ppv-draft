@@ -288,10 +288,10 @@ export async function renderAdmin(P, ui) {
   // ---------- reglas ----------
   const DAYS = ["Lunes", "Martes", "Miercoles", "Jueves", "Viernes", "Sabado", "Domingo"]
   const parseIv = v => { const m = String(v || "").match(/(?:(\d+) days?)?\s*(\d+):(\d+)/); return m ? { d: +(m[1] || 0), h: +m[2], mi: +m[3] } : { d: 4, h: 23, mi: 59 } }
-  const dlField = (k, label, v) => { const x = parseIv(v)
-    return `<label class="fld"><span>${label}</span><span style="display:flex;gap:6px"><select name="${k}_d">${DAYS.map((d, i) => `<option value="${i}" ${x.d === i ? "selected" : ""}>${d}</option>`).join("")}</select>
+  const dlField = (k, label, v) => { const none = v == null, x = parseIv(v || "6 days 23:00:00")
+    return `<label class="fld"><span>${label}</span><span style="display:flex;gap:6px"><select name="${k}_d"><option value="none" ${none ? "selected" : ""}>Sin plazo</option>${DAYS.map((d, i) => `<option value="${i}" ${!none && x.d === i ? "selected" : ""}>${d}</option>`).join("")}</select>
       <input name="${k}_t" type="time" value="${String(x.h).padStart(2, "0")}:${String(x.mi).padStart(2, "0")}"></span></label>` }
-  const readDl = k => { const d = +body.querySelector(`[name="${k}_d"]`).value, [h, mi] = (body.querySelector(`[name="${k}_t"]`).value || "23:59").split(":").map(Number); return `${d} days ${h} hours ${mi} minutes` }
+  const readDl = k => { if (body.querySelector(`[name="${k}_d"]`).value === "none") return null; const d = +body.querySelector(`[name="${k}_d"]`).value, [h, mi] = (body.querySelector(`[name="${k}_t"]`).value || "23:59").split(":").map(Number); return `${d} days ${h} hours ${mi} minutes` }
   function rules() {
     body.innerHTML = `<div class="adm"><div class="card-a"><h3>Reglas y sistema de puntos</h3><div class="fgrid">
       ${RULE_FIELDS.map(([k, l, t]) => `<label class="fld"><span>${l}</span><input name="${k}" type="${t}" value="${settings[k] ?? ""}"></label>`).join("")}</div></div>
@@ -315,8 +315,8 @@ export async function renderAdmin(P, ui) {
       <p class="hint">Cada jugador sube su equipo (paste de Showdown o imagen de Pokemon Champions) desde su serie. Se cuentan desde el lunes de la jornada (el dia de revelado del calendario). Si quieres prorroga para quien uso una carta de Informacion, pon un plazo mas tarde en "Plazo con carta de Informacion"; si es el mismo, no hay prorroga. Los sheets se abren a los dos cuando ambos presionan "Listo para jugar".</p>
       <div class="fgrid">
         <label class="fld chk"><input name="sheets_enabled" type="checkbox" ${settings.sheets_enabled ? "checked" : ""}><span>Activar team sheets</span></label>
-        ${dlField("sheet_deadline", "Plazo normal", settings.sheet_deadline || "4 days 23:59:00")}
-        ${dlField("sheet_deadline_info", "Plazo con carta de Informacion", settings.sheet_deadline_info || "5 days 12:00:00")}
+        ${dlField("sheet_deadline", "Plazo normal", settings.sheet_deadline)}
+        ${dlField("sheet_deadline_info", "Plazo con carta de Informacion", settings.sheet_deadline_info)}
       </div></div>
       <div class="card-a" style="border-color:var(--volt)"><h3>Pokemon repetidos y starters</h3>
       <p class="hint">Repetidos: un Pokemon puede estar en varios equipos; cada copia extra cuesta su precio mas un sobrecosto (copias y sobrecosto se definen por Pokemon en "Pool y precios"). Starter: cada equipo marca sus starters antes de la fase regular y esos no se escapan.</p>
