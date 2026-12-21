@@ -370,6 +370,8 @@ const SEEN_KEY = "ppvCardsSeen"
 const seenSet = () => { try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || "[]")) } catch (e) { return new Set() } }
 function markSeen(...ids) { try { const s = seenSet(); ids.forEach(i => s.add(i)); localStorage.setItem(SEEN_KEY, JSON.stringify([...s].slice(-400))) } catch (e) { } }
 export function cardAnnounce() {
+  // ya no se abre ventana al entrar: las cartas nuevas se marcan como "Nuevo" en la seccion de Home (mas abajo)
+  return
   if (!P.RULES.cards_enabled || P.IS_ARCHIVE) return
   const seen = seenSet(), me = myTeamId(), since = Date.now() - 8 * 864e5
   const fresh = P.CARD_TABLE.filter(c => c.status === "used" && c.card_id && c.used_at && new Date(c.used_at).getTime() > since && !seen.has(c.hand_id))

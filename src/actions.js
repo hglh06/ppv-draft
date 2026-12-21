@@ -2,6 +2,7 @@
 // sala del draft, archivo de temporadas y mecanica de escape.
 import { supabase, rpc } from "./supabase.js"
 import { renderAdmin } from "./admin.js"
+import { avatarSVG, openAvatarEditor } from "./avatar.js"
 import { setupCards, renderEmporio, cardAnnounce, draftSlots, slotLocked, rosterCap, FA_CARDS, askConfirm, cardDef, cardFace } from "./emporio.js"
 import { renderRules, setupRules } from "./reglas.js"
 import { loadSeason } from "./data.js"
@@ -229,6 +230,32 @@ function pendingCard(p) {
     </div>
     <div class="meta">${featTag(p.id)}<span class="label">${esc(when)}</span>${featSet(p.id)}${sheetBtn(p)}<button type="button" class="btn ghost sm" data-obsp="${p.id}" title="Overlay y pantalla de inicio para transmitir en OBS">🎥 Overlay OBS</button>${p.reported ? `<span class="pill warn">Reporte en revisión</span>` : ok ? `<button type="button" class="btn sm" data-report="${p.id}" title="Lo da de alta el ganador">Reportar victoria</button>` : ""}${!P.IS_ARCHIVE && can("results.approve") ? `<button type="button" class="btn ghost sm dq-btn" data-dq="${p.id}" title="Solo admin: descalificar">🚫 DQ</button>` : ""}</div></article>`
 }
+// ---------------- avatares ----------------
+function avatarBlock(ti, panel) {
+  const t = P.TEAMS[ti]; if (!t) return ""
+  const mine = ti === P.ME && !P.IS_ARCHIVE, admin = can("season.manage")
+  return `<div class="p-avatar ${panel ? "in-panel" : ""}" data-avti="${ti}"><div class="av-frame">${avatarSVG(t.avatar, { seed: t.id, title: `Avatar de ${t.coach || t.n}` })}</div>
+    ${mine || admin ? `<button type="button" class="btn ghost sm" data-avedit="${ti}">✎ ${mine ? "Editar mi avatar" : "Editar avatar"}</button>` : ""}</div>`
+}
+window.__avatarBlock = avatarBlock
+// por si el perfil se pinto antes de que cargara esto
+function injectAvatars() {
+  const ph = document.querySelector("#page-profile .p-hero .p-id")
+  if (ph && !ph.querySelector(".p-avatar")) { const m = location.hash.match(/^#team-(.+)$/); const ti = m ? P.TEAMS.findIndex(t => slugT(t) === m[1]) : -1; if (ti >= 0) ph.insertAdjacentHTML("beforeend", avatarBlock(ti)) }
+  const mh = document.querySelector("#page-mi-equipo .mine-id")
+  if (mh && P.ME >= 0 && !mh.querySelector(".p-avatar")) mh.insertAdjacentHTML("beforeend", avatarBlock(P.ME, true))
+}
+window.addEventListener("hashchange", () => setTimeout(() => { try { injectAvatars() } catch (e) { } }, 60))
+function editAvatar(ti) {
+  const t = P.TEAMS[ti]; if (!t) return
+  openAvatarEditor({ modal, current: t.avatar, seed: t.id, name: t.coach || t.n, onSave: async av => {
+    await rpc("save_avatar", { p_team: t.id, p_avatar: av })
+    t.avatar = av
+    document.querySelectorAll(`.p-avatar[data-avti="${ti}"] .av-frame`).forEach(f => { f.innerHTML = avatarSVG(av, { seed: t.id, title: `Avatar de ${t.coach || t.n}` }) })
+    toast("Avatar guardado.")
+  } })
+}
+
 // ---------------- partido de apertura y de cierre de cada semana ----------------
 const FEAT = { open: { ic: "🌙", t: "Thursday Night PPV", d: "Jueves o viernes" }, close: { ic: "🌙", t: "Monday Night PPV", d: "Lunes" } }
 const featOf = id => (P.ALL_MATCHES || []).find(m => m.id === id)?.feature || null
@@ -272,12 +299,15 @@ function featCard(m, big) {
     <div class="fc-vs">${side(A, m.winner === "teamA")}<span class="fc-mid num">${done ? (m.dq ? "DQ" : `${ga}-${gb}`) : "VS"}</span>${side(B, m.winner === "teamB")}</div>
     ${done ? "" : `<a class="link" href="#matches">Ver en Matches</a>`}</article>`
 }
+const SEEN_CARDS = "ppvCardsSeen"
+const cardsSeen = () => { try { return new Set(JSON.parse(localStorage.getItem(SEEN_CARDS) || "[]")) } catch (e) { return new Set() } }
 function newsCards() {
+  const seen = cardsSeen(), me = myTeam()
   const used = (P.CARD_TABLE || []).filter(c => c.status === "used" && c.card_id).sort((a, b) => new Date(b.used_at || 0) - new Date(a.used_at || 0)).slice(0, 8)
   if (!P.RULES.cards_enabled) return ""
   return `<div class="m-card news-card" style="--c:var(--volt)"><span class="label">Cartas usadas</span>
     ${used.length ? used.map(c => { const d = cardDef(c.card_id), t = P.TEAMS.find(x => x.id === c.team_id)
-      return `<div class="nw-it"><span class="nw-ic">${c.category === "chaos" ? "⚠" : "🃏"}</span><div><b>${esc(t?.n || "?")}</b> usó <b>${esc(d?.name || c.card_id)}</b><small>Jornada ${c.used_week || "?"}${c.used_at ? " · " + fdate(c.used_at) : ""} — ${esc(d?.effect || "")}</small></div></div>` }).join("") : "<p>Nadie ha usado cartas todavía.</p>"}
+      return `<div class="nw-it"><span class="nw-ic">${c.category === "chaos" ? "⚠" : "🃏"}</span><div><b>${esc(t?.n || "?")}</b> usó <b>${esc(d?.name || c.card_id)}</b><small>Jornada ${c.used_week || "?"}${c.used_at ? " · " + fdate(c.used_at) : ""} — ${esc(d?.effect || "")}${!seen.has(c.hand_id) && c.team_id !== me?.id ? ' <span class="pill ok">Nuevo</span>' : ""}</small></div></div>` }).join("") : "<p>Nadie ha usado cartas todavía.</p>"}
     <a class="link" href="#emporio">Ir al Emporio</a></div>`
 }
 const SEEN_TX = "ppvTxSeen"
@@ -321,9 +351,14 @@ function leagueNews() {
       ${fm.length ? `<div class="feat-grid sm">${fm.map(m => featCard(m, false)).join("")}</div>` : ""}
       <div class="news-grid">${newsCards()}${newsMoves(false)}</div>`
   }
+  if (!window.__newsSeenT && ["#home", "", "#mi-equipo"].includes(location.hash)) { window.__newsSeenT = 1; markNewsSeen() }
 }
 // al entrar a Home o al panel, lo que ya se vio deja de marcarse como nuevo
-window.addEventListener("hashchange", () => { if (["#home", "", "#mi-equipo"].includes(location.hash)) setTimeout(() => { try { localStorage.setItem(SEEN_TX, String(Date.now())) } catch (e) { } }, 4000) })
+function markNewsSeen() { setTimeout(() => { try {
+  localStorage.setItem(SEEN_TX, String(Date.now()))
+  const s = cardsSeen(); (P.CARD_TABLE || []).filter(c => c.status === "used").forEach(c => s.add(c.hand_id)); localStorage.setItem(SEEN_CARDS, JSON.stringify([...s].slice(-400)))
+} catch (e) { } }, 6000) }
+window.addEventListener("hashchange", () => { if (["#home", "", "#mi-equipo"].includes(location.hash)) markNewsSeen() })
 
 // series ya aprobadas: team sheets para todos y, si fue DQ, el admin lo puede quitar
 function doneExtras(m) {
@@ -1029,11 +1064,12 @@ export function afterApp(ppv) {
     const sb = e.target.closest("[data-sheet]"); if (sb) openSheet(sb.dataset.sheet)
     const dq = e.target.closest("[data-dq]"); if (dq) openDQ(dq.dataset.dq)
     const ft = e.target.closest("[data-feat]"); if (ft) setFeat(ft.dataset.feat, ft.dataset.kind)
+    const ae = e.target.closest("[data-avedit]"); if (ae) editAvatar(+ae.dataset.avedit)
     const udq = e.target.closest("[data-undodq]"); if (udq) undoDQ(udq.dataset.undodq)
     const rv = e.target.closest("[data-revive]"); if (rv) useRevive(rv.dataset.revive)
     if (e.target.closest("[data-editprof]")) openProfileEdit() })
   safeRun(loadMyProfileReq)
-  safeRun(mineExtras); safeRun(draftRoom); safeRun(renderPosts); safeRun(revealNote); safeRun(leagueNews); safeRun(cardAnnounce); safeRun(predCoinsNote); safeRun(predPendingCard); safeRun(draftPoll); safeRun(hofRecords); safeRun(predRefresh)
+  safeRun(mineExtras); safeRun(draftRoom); safeRun(renderPosts); safeRun(revealNote); safeRun(leagueNews); safeRun(cardAnnounce); safeRun(injectAvatars); safeRun(predCoinsNote); safeRun(predPendingCard); safeRun(draftPoll); safeRun(hofRecords); safeRun(predRefresh)
   if (["#login", "#admin", "#temporadas", "#emporio", "#reglas"].includes(location.hash)) window.PPV_ROUTE?.()
 }
 

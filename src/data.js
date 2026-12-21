@@ -42,7 +42,7 @@ export async function loadSeason(season, session) {
   const [settingsQ, confsQ, stQ, matchesQ, stats, rosters, pool, orderQ, picksQ, txQ, waiversQ, escQ, seasonsAll, nickQ, postsQ, predQ, predTabQ, repPendQ, cardDefsQ, cardTableQ, myLedgerQ, restQ, itemsQ, coinsQ, predLockQ] = await Promise.all([
     supabase.from("league_settings").select("*").eq("season_id", sid).maybeSingle(),
     supabase.from("conferences").select("*").eq("season_id", sid).order("sort"),
-    supabase.from("season_teams").select("*, team:team_id(id,name,user_id,coach_title,favorite_pokemon,logo,champions_id)").eq("season_id", sid),
+    supabase.from("season_teams").select("*, team:team_id(id,name,user_id,coach_title,favorite_pokemon,logo,champions_id,avatar)").eq("season_id", sid),
     supabase.from("matches").select("*").eq("season_id", sid).order("week", { ascending: true }),
     fetchAll(() => supabase.from("pokemon_stats").select("match_id,team_id,pokemon_name,game,kills,deaths,stage,week").eq("season_id", sid).order("id")),
     fetchAll(() => supabase.from("rosters").select("id,team_id,obtained_method,obtained_week,created_at,points_paid,discount,card_id,is_starter,is_copy,pokemon:pokemon_id(name,type1,type2,ability1,ability2,hiddenability,sprite)").eq("season_id", sid).order("id")),
@@ -109,9 +109,10 @@ export async function loadSeason(season, session) {
       return {
         id: x.team_id, n: name, c: k, ...tally[x.team_id], h: [h, (h + 30) % 360],
         abbr: x.abbr || name.replace(/^(Los|Las|La|El)\s+/i, "").replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase(),
-        logoLocal: LOCAL_LOGOS[s] || null, logo: x.logo || x.team?.logo || null,
+        // el logo vinculado en Supabase manda; la copia local solo se usa si el equipo no tiene logo
+        logoLocal: (x.logo || x.team?.logo) ? null : (LOCAL_LOGOS[s] || null), logo: x.logo || x.team?.logo || null,
         coach: x.coach_name || "", title: x.team?.coach_title || "", fav: x.team?.favorite_pokemon || "",
-        user_id: x.team?.user_id || null, champions_id: x.team?.champions_id || null,
+        user_id: x.team?.user_id || null, champions_id: x.team?.champions_id || null, avatar: x.team?.avatar || null,
         maxp: (RULES.max_points || 0) + (x.points_bonus || 0), bonus: x.points_bonus || 0
       }
     }).sort((a, b) => pts(b) - pts(a) || b.d - a.d || a.n.localeCompare(b.n)).forEach(t => TEAMS.push(t))
