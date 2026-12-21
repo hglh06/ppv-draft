@@ -1,34 +1,28 @@
-// Avatares de los trainers: un dibujo SVG armado por piezas.
+// Avatares de los trainers: sprite en pixel art estilo entrenador de GBA (diseño original).
 // 50 poses, 50 peinados, 50 prendas de arriba, 50 de abajo, 50 zapatos y 50 accesorios,
-// mas color de piel, color de pelo, color de ojos, tipo de nariz y tipo de boca.
-
-const R = Math.PI / 180
-const pt = (x, y) => `${x.toFixed(1)},${y.toFixed(1)}`
-const esc = s => String(s ?? "").replace(/[&<>"]/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]))
-const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255
-  const k = c => Math.max(0, Math.min(255, Math.round(f < 0 ? c * (1 + f) : c + (255 - c) * f)))
-  return "#" + [k(r), k(g), k(b)].map(v => v.toString(16).padStart(2, "0")).join("") }
+// mas piel, color de pelo, color de ojos, nariz y boca.
+import { esc, hex, mix, LIGHT, SHADOW, LINE, W, H, CX, HY, Px } from "./avatar_px.js"
 
 // ---------------- colores ----------------
-export const SKIN = [["Porcelana", "#fde3cf"], ["Clara", "#f6cfae"], ["Durazno", "#eab48c"], ["Miel", "#d79a6b"], ["Canela", "#b97a4f"], ["Morena", "#94603c"], ["Cacao", "#6e4429"], ["Ébano", "#4a2c1b"]]
-export const HAIR_C = [["Negro", "#1d1a1c"], ["Castaño oscuro", "#3b2417"], ["Castaño", "#6b4226"], ["Caramelo", "#9a6334"], ["Rubio", "#e2b45a"], ["Platinado", "#efe6cf"], ["Pelirrojo", "#b5462a"], ["Gris", "#9a9aa2"], ["Azul", "#3f6fd8"], ["Rosa", "#ee6fae"], ["Verde", "#3fae6a"], ["Morado", "#8452d6"]]
-export const EYE_C = [["Café", "#5a3620"], ["Avellana", "#8a6a2f"], ["Verde", "#3f8a4e"], ["Azul", "#3a78c9"], ["Gris", "#7d8794"], ["Ámbar", "#c98a1e"], ["Negro", "#1b1b1f"], ["Violeta", "#7d4bc2"], ["Rojo", "#c2343b"], ["Turquesa", "#21a5a5"]]
-const PAL = { // colores de ropa
-  rojo: "#e2403c", azul: "#2f63d6", verde: "#2f9e5b", amarillo: "#f2c230", negro: "#26262b", blanco: "#f1f1ee", gris: "#8b8f98", morado: "#7d4bc2",
-  naranja: "#f07b2a", rosa: "#ec6fa8", turquesa: "#20a6a6", vino: "#7b2236", marino: "#1f2f5e", caqui: "#b8a176", cafe: "#6d4a2f", menta: "#8fd8b5",
-  mezclilla: "#3d5f9a", "mezclilla clara": "#7f9fcc", "mezclilla negra": "#3a3d45", oliva: "#6b7a3a"
+export const SKIN = [["Porcelana", "#fde3cf"], ["Clara", "#f8d2b2"], ["Durazno", "#efb88f"], ["Miel", "#d99c6c"], ["Canela", "#bb7c4f"], ["Morena", "#95603b"], ["Cacao", "#704429"], ["Ébano", "#4c2c1b"]]
+export const HAIR_C = [["Negro", "#2a2430"], ["Castaño oscuro", "#4a2c1c"], ["Castaño", "#7a4a2a"], ["Caramelo", "#a86a36"], ["Rubio", "#e8bd5a"], ["Platinado", "#eee6cc"], ["Pelirrojo", "#c04a28"], ["Gris", "#9c9ca6"], ["Azul", "#4070d8"], ["Rosa", "#ee72b0"], ["Verde", "#40b070"], ["Morado", "#8a56d8"]]
+export const EYE_C = [["Café", "#5a3620"], ["Avellana", "#8a6a2f"], ["Verde", "#3f8a4e"], ["Azul", "#3a78c9"], ["Gris", "#7d8794"], ["Ámbar", "#c98a1e"], ["Negro", "#2a2a30"], ["Violeta", "#7d4bc2"], ["Rojo", "#c2343b"], ["Turquesa", "#21a5a5"]]
+const PAL = {
+  rojo: "#e04a40", azul: "#3a6ad8", verde: "#36a05e", amarillo: "#f2c83a", negro: "#3a3a44", blanco: "#f0f0ea", gris: "#8e929c", morado: "#8050c8",
+  naranja: "#f08034", rosa: "#ee78ae", turquesa: "#28aaa8", vino: "#86283e", marino: "#2c3c70", caqui: "#c2aa7c", cafe: "#7a5234", menta: "#90dab8",
+  mezclilla: "#4a6eaa", "mezclilla clara": "#86a8d6", "mezclilla negra": "#44485a", oliva: "#728040"
 }
 const C = n => PAL[n]
 
 // ---------------- poses (10 de brazos x 5 de piernas) ----------------
-// brazos: [hombroIzq, codoIzq, hombroDer, codoDer] en grados desde "colgando"; + hacia afuera
+// brazos: [hombroIzq, codoIzq, hombroDer, codoDer, manoIzqEscondida, manoDerEscondida]; 0 = colgando, + hacia afuera
 const ARMS = [
-  ["Relajado", [8, 0, 8, 0]], ["Saludo", [8, 0, 150, 20]], ["Brazos arriba", [160, 10, 160, 10]], ["Manos en la cintura", [38, -84, 38, -84]],
-  ["Brazos cruzados", [25, -120, 25, -120]], ["Victoria", [140, -20, 140, -20]], ["Señalando", [8, 0, 95, 0]], ["Flexionando", [90, 90, 90, 90]],
-  ["Pensando", [10, 0, 18, -168]], ["Abrazo abierto", [75, 15, 75, 15]]
+  ["Relajado", [6, 4, 6, 4]], ["Saludo", [6, 4, 160, 18]], ["Brazos arriba", [165, 8, 165, 8]], ["Manos en la cintura", [42, -88, 42, -88]],
+  ["Brazos cruzados", [26, -124, 26, -124]], ["Victoria", [138, -26, 138, -26]], ["Señalando", [6, 4, 92, 0]], ["Flexionando", [88, 92, 88, 92]],
+  ["Mano al frente", [6, 4, 40, 64]], ["Manos en los bolsillos", [8, -14, 8, -14, 1, 1]]
 ]
 // piernas: [caderaIzq, rodillaIzq, caderaDer, rodillaDer, subida]
-const LEGS = [["De pie", [4, 0, 4, 0, 0]], ["Piernas abiertas", [16, 0, 16, 0, 2]], ["Paso al frente", [-6, 20, 14, -8, 0]], ["Saltando", [18, -40, 18, -40, -14]], ["Rodilla arriba", [4, 0, -40, 95, 0]]]
+const LEGS = [["De pie", [3, 0, 3, 0, 0]], ["Piernas abiertas", [11, -2, 11, -2, 1]], ["Paso al frente", [-3, 10, 9, -5, 0]], ["Saltando", [14, -34, 14, -34, -6]], ["Rodilla arriba", [3, 0, -30, 80, 0]]]
 export const POSES = ARMS.flatMap(([an, a]) => LEGS.map(([ln, l]) => ({ n: `${an} · ${ln}`, a, l })))
 
 // ---------------- ropa ----------------
@@ -42,7 +36,7 @@ const TOP_T = [
   ["Tank top", "none", ["blanco", "negro", "rojo", "turquesa", "amarillo"]],
   ["Suéter", "long", ["vino", "verde", "marino", "caqui", "rosa"]],
   ["Kimono", "long", ["negro", "rojo", "marino", "blanco", "morado"]],
-  ["Chaleco con playera", "short", ["negro", "caqui", "marino", "vino", "gris"]]
+  ["Chaleco con camisa", "long", ["negro", "caqui", "marino", "vino", "gris"]]
 ]
 export const TOPS = TOP_T.flatMap(([n, sl, cs], ti) => cs.map(c => ({ n: `${n} ${c}`, t: ti, sl, c: C(c) })))
 const BOT_T = [["Pantalón", ["negro", "caqui", "gris", "marino", "cafe", "oliva", "blanco", "vino", "azul", "verde"]],
@@ -57,15 +51,15 @@ const SHOE_T = [["Tenis", ["blanco", "negro", "rojo", "azul", "verde", "amarillo
   ["Zapatos", ["negro", "cafe", "vino", "marino", "gris", "blanco", "caqui", "rojo", "verde", "morado"]],
   ["Sandalias", ["cafe", "negro", "blanco", "rojo", "azul", "verde", "amarillo", "rosa", "turquesa", "naranja"]]]
 export const SHOES = SHOE_T.flatMap(([n, cs], ti) => cs.map(c => ({ n: `${n} ${c}`, t: ti, c: C(c) })))
-const ACC_T = [["Gorra", ["rojo", "negro"]], ["Gorra al revés", ["azul", "verde"]], ["Gorro de lana", ["vino", "turquesa"]], ["Sombrero vaquero", ["cafe", "negro"]],
+const ACC_T = [["Gorra", ["azul", "negro"]], ["Gorra al revés", ["verde", "naranja"]], ["Gorro de lana", ["vino", "turquesa"]], ["Sombrero vaquero", ["cafe", "negro"]],
   ["Sombrero de copa", ["negro", "morado"]], ["Corona", ["amarillo", "gris"]], ["Diadema", ["rosa", "negro"]], ["Moño en el pelo", ["rojo", "rosa"]],
   ["Lentes redondos", ["negro", "amarillo"]], ["Lentes cuadrados", ["negro", "rojo"]], ["Lentes de sol", ["negro", "naranja"]], ["Parche", ["negro", "rojo"]],
   ["Audífonos", ["negro", "blanco"]], ["Bufanda", ["rojo", "verde"]], ["Collar", ["amarillo", "gris"]], ["Corbata", ["rojo", "marino"]],
   ["Moño de cuello", ["negro", "rojo"]], ["Mochila", ["naranja", "azul"]], ["Banda de sudor", ["blanco", "rojo"]], ["Cubrebocas", ["blanco", "negro"]],
   ["Aretes", ["amarillo", "gris"]], ["Antifaz", ["negro", "morado"]], ["Capa", ["rojo", "morado"]], ["Medalla", ["amarillo", "gris"]], ["Bandana", ["rojo", "azul"]]]
-export const ACCS = [{ n: "Sin accesorio", t: -1, c: "#000" }].concat(ACC_T.flatMap(([n, cs], ti) => cs.map(c => ({ n: `${n} ${c}`, t: ti, c: C(c) }))))
+export const ACCS = [{ n: "Sin accesorio", t: -1, c: "#000000" }].concat(ACC_T.flatMap(([n, cs], ti) => cs.map(c => ({ n: `${n} ${c}`, t: ti, c: C(c) }))))
 
-// ---------------- peinados (25 cortes x 2: normal y con mechas) ----------------
+// ---------------- peinados (25 cortes x 2) ----------------
 const HAIR_T = ["Rapado", "Corto", "Corto con fleco", "Raya al lado", "Copete", "Picos", "Mohicano", "Afro", "Afro corto", "Rizado",
   "Chongo alto", "Coleta", "Dos coletas", "Largo lacio", "Largo ondulado", "Melena", "Mullet", "Trenzas", "Rastas", "Calvo",
   "Media melena con fleco", "Fleco de lado", "Bucles cortos", "Cola de caballo alta", "Undercut"]
@@ -78,8 +72,6 @@ export const PARTS = [
   ["eyes", "Ojos", EYE_C.map(([n]) => ({ n }))], ["nose", "Nariz", NOSES.map(n => ({ n }))], ["mouth", "Boca", MOUTHS.map(n => ({ n }))],
   ["top", "Arriba", TOPS], ["bottom", "Abajo", BOTTOMS], ["shoes", "Zapatos", SHOES], ["acc", "Accesorio", ACCS]
 ]
-
-// avatar por default distinto para cada equipo (sale de su id)
 export function defaultAvatar(seed = "") {
   let h = 2166136261; for (const ch of String(seed)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0 }
   const pick = n => { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; return h % n }
@@ -92,283 +84,200 @@ export function normAvatar(a, seed) {
   return o
 }
 
-// ---------------- dibujo ----------------
-const HEAD = { x: 100, y: 62, rx: 29, ry: 32 }
-function limb(x, y, a1, l1, a2, l2, side) { // side -1 izq, 1 der
-  const d = a => [side * Math.sin(a * R), Math.cos(a * R)]
-  const [dx1, dy1] = d(a1), ex = x + dx1 * l1, ey = y + dy1 * l1
-  const [dx2, dy2] = d(a1 + a2), hx = ex + dx2 * l2, hy = ey + dy2 * l2
-  return { ex, ey, hx, hy }
-}
-const line = (a, b, c, d, col, w) => `<path d="M${pt(a, b)}L${pt(c, d)}" stroke="${col}" stroke-width="${w}" stroke-linecap="round" fill="none"/>`
+// ---------------- piezas ----------------
+const dir = (deg, side) => [side * Math.sin(deg * Math.PI / 180), Math.cos(deg * Math.PI / 180)]
+function seg(x, y, a1, l1, a2, l2, side) { const [dx, dy] = dir(a1, side), ex = x + dx * l1, ey = y + dy * l1, [fx, fy] = dir(a1 + a2, side); return { x, y, ex, ey, hx: ex + fx * l2, hy: ey + fy * l2 } }
 
-function hairBack(t, col) {
-  const { x, y } = HEAD
+function hairBack(P, t, hc) {
+  const id = P.part()
   switch (t) {
-    case 7: return `<ellipse cx="${x}" cy="${y - 6}" rx="46" ry="44" fill="${col}"/>`
-    case 8: return `<ellipse cx="${x}" cy="${y - 8}" rx="38" ry="38" fill="${col}"/>`
-    case 9: return `<ellipse cx="${x}" cy="${y - 4}" rx="40" ry="40" fill="${col}"/>`
-    case 11: return `<path d="M${x + 24},${y - 10} q22,6 18,40 q-4,14 -12,10 q6,-22 -10,-34z" fill="${col}"/>`
-    case 12: return `<circle cx="${x - 40}" cy="${y + 2}" r="13" fill="${col}"/><circle cx="${x + 40}" cy="${y + 2}" r="13" fill="${col}"/><path d="M${x - 44},${y + 10} q-8,26 4,42 q-2,-24 8,-36z M${x + 44},${y + 10} q8,26 -4,42 q2,-24 -8,-36z" fill="${col}"/>`
-    case 13: return `<path d="M${x - 32},${y - 10} q-6,60 -4,100 l72,0 q2,-40 -4,-100z" fill="${col}"/>`
-    case 14: return `<path d="M${x - 33},${y - 8} q-14,40 -2,58 q4,22 -6,40 q30,8 38,-4 l6,0 q8,12 38,4 q-10,-18 -6,-40 q12,-18 -2,-58z" fill="${col}"/>`
-    case 15: return `<path d="M${x - 33},${y - 8} q-6,30 -2,48 l70,0 q4,-18 -2,-48z" fill="${col}"/>`
-    case 16: return `<path d="M${x - 30},${y} q-4,26 4,40 l52,0 q8,-14 4,-40z" fill="${col}"/>`
-    case 17: return `<path d="M${x - 30},${y} q-8,30 -6,60 l10,0 q0,-26 4,-50z M${x + 30},${y} q8,30 6,60 l-10,0 q0,-26 -4,-50z" fill="${col}"/>` +
-      [0, 1, 2].map(i => `<circle cx="${x - 34}" cy="${y + 22 + i * 14}" r="6" fill="${col}"/><circle cx="${x + 34}" cy="${y + 22 + i * 14}" r="6" fill="${col}"/>`).join("")
-    case 18: return [-30, -20, -10, 10, 20, 30].map(dx => `<path d="M${x + dx},${y - 4} q${dx > 0 ? 6 : -6},34 ${dx > 0 ? 2 : -2},62" stroke="${col}" stroke-width="8" stroke-linecap="round" fill="none"/>`).join("")
-    case 20: return `<path d="M${x - 32},${y - 6} q-6,22 2,36 l60,0 q8,-14 2,-36z" fill="${col}"/>`
-    case 23: return `<path d="M${x + 6},${y - 36} q30,-10 34,20 q4,26 -8,48 q2,-28 -10,-44z" fill="${col}"/>`
-    default: return ""
+    case 7: P.ell(CX, HY - 3, 13, 12, id, hc); break
+    case 8: P.ell(CX, HY - 2, 10.5, 10.5, id, hc); break
+    case 9: P.ell(CX, HY - 1, 10.5, 10.5, id, hc); break
+    case 11: P.cap(CX + 6, HY - 3, CX + 11, HY + 15, 3, id, hc); break
+    case 12: P.ell(CX - 11, HY + 1, 3.5, 3.5, id, hc); P.cap(CX - 12, HY + 3, CX - 13, HY + 17, 2.6, id, hc); P.ell(CX + 11, HY + 1, 3.5, 3.5, id, hc); P.cap(CX + 12, HY + 3, CX + 13, HY + 17, 2.6, id, hc); break
+    case 13: P.rect(CX - 10, HY - 3, 21, 25, id, hc); P.ell(CX, HY - 2, 10, 10, id, hc); break
+    case 14: P.poly([[CX - 10, HY - 4], [CX + 11, HY - 4], [CX + 13, HY + 8], [CX + 11, HY + 15], [CX + 13, HY + 23], [CX - 12, HY + 23], [CX - 10, HY + 15], [CX - 12, HY + 8]], id, hc); break
+    case 15: P.rect(CX - 10, HY - 3, 21, 13, id, hc); break
+    case 16: P.rect(CX - 7, HY + 2, 15, 12, id, hc); break
+    case 17: for (let i = 0; i < 6; i++) { P.ell(CX - 10, HY + 6 + i * 4, 2.2, 2.2, id, hc); P.ell(CX + 10, HY + 6 + i * 4, 2.2, 2.2, id, hc) } break
+    case 18: for (const dx of [-9, -6, -3, 3, 6, 9]) P.cap(CX + dx, HY - 2, CX + dx * 1.15, HY + 19, 1.6, id, hc); break
+    case 20: P.rect(CX - 10, HY - 3, 21, 15, id, hc); break
+    case 23: P.cap(CX + 3, HY - 11, CX + 11, HY + 13, 3, id, hc); P.ell(CX + 3, HY - 11, 3, 3, id, hc); break
   }
 }
-function hairFront(t, col, hl) {
-  const { x, y, rx, ry } = HEAD, top = y - ry
-  const cap = (h = 18) => `<path d="M${x - rx - 1},${y - 2} q-2,-${ry + 8} ${rx + 1},-${ry + 6} q${rx + 3},-2 ${rx + 1},${ry + 6} q-6,-${h} -${rx + 1},-${h + 2} q-${rx - 5},2 -${rx + 1},${h + 2}z" fill="${col}"/>`
-  let s = ""
+function hairFront(P, t, hc, hl) {
+  if (t === 19) { if (hl) { const b = P.part(); P.ell(CX, HY + 6, 7, 4.5, b, hc, (x, y) => y >= HY + 4) } return }
+  const id = P.part(), capTo = (yMax, bangs = true) => { P.ell(CX, HY - 1, 9, 9.5, id, hc, (x, y) => y <= yMax)
+    if (bangs) for (const bx of [-7, -3, 1, 5]) P.poly([[CX + bx - 1, yMax], [CX + bx + 3, yMax], [CX + bx + 1, yMax + 3]], id, hc) }
   switch (t) {
-    case 0: s = `<path d="M${x - rx},${y - 6} q0,-${ry + 2} ${rx},-${ry + 2} q${rx},0 ${rx},${ry + 2} q-8,-14 -${rx},-16 q-${rx - 8},2 -${rx},16z" fill="${col}" opacity=".55"/>`; break
-    case 1: s = cap(16); break
-    case 2: s = cap(10) + `<path d="M${x - 26},${y - 18} q12,-14 26,-8 q14,-8 26,8 q-4,-24 -26,-24 q-22,0 -26,24z" fill="${col}"/>`; break
-    case 3: s = cap(14) + `<path d="M${x - 28},${y - 14} q10,-26 44,-20 q-16,4 -20,14z" fill="${col}"/>`; break
-    case 4: s = cap(16) + `<path d="M${x - 24},${top + 4} q4,-22 30,-20 q20,2 20,16 q-14,-8 -28,-2z" fill="${col}"/>`; break
-    case 5: s = cap(14) + [-22, -11, 0, 11, 22].map((dx, i) => `<path d="M${x + dx - 7},${top + 8} l7,-${16 + (i % 2) * 6} l7,${16 + (i % 2) * 6}z" fill="${col}"/>`).join(""); break
-    case 6: s = `<path d="M${x - 8},${top + 10} q8,-34 16,0z" fill="${col}"/><path d="M${x - 8},${top + 12} l0,-2 l16,0 l0,2z" fill="${col}"/>` + `<path d="M${x - rx},${y - 6} q2,-${ry} ${rx},-${ry} q${rx},0 ${rx},${ry}" stroke="${col}" stroke-width="2" fill="none" opacity=".4"/>`; break
-    case 7: case 8: case 9: s = `<path d="M${x - rx - 2},${y - 4} q0,-${ry + 4} ${rx + 2},-${ry + 4} q${rx + 2},0 ${rx + 2},${ry + 4} q-6,-12 -${rx + 2},-14 q-${rx - 4},2 -${rx + 2},14z" fill="${col}"/>` + (t === 9 ? [-20, -6, 8, 22].map(dx => `<circle cx="${x + dx}" cy="${top + 4}" r="8" fill="${col}"/>`).join("") : ""); break
-    case 10: s = cap(14) + `<circle cx="${x}" cy="${top - 10}" r="13" fill="${col}"/>`; break
-    case 11: case 13: case 14: case 15: case 16: case 17: case 20: s = cap(t === 20 ? 6 : 12) + (t === 20 || t === 15 ? `<path d="M${x - 28},${y - 16} q14,-10 28,-6 q14,-6 28,6 q-2,-22 -28,-22 q-26,0 -28,22z" fill="${col}"/>` : ""); break
-    case 12: s = cap(12); break
-    case 18: s = cap(12) + [-20, -8, 4, 16].map(dx => `<circle cx="${x + dx}" cy="${top + 6}" r="5" fill="${shade(col, -0.2)}"/>`).join(""); break
-    case 19: s = ""; break
-    case 21: s = cap(10) + `<path d="M${x - 30},${y - 10} q20,-26 58,-14 q-6,18 -40,26 q-12,-2 -18,-12z" fill="${col}"/>`; break
-    case 22: s = cap(14) + [-24, -12, 0, 12, 24].map(dx => `<circle cx="${x + dx}" cy="${top + 6}" r="8" fill="${col}"/>`).join(""); break
-    case 23: s = cap(14); break
-    case 24: s = `<path d="M${x - 20},${top + 12} q6,-26 26,-22 q20,2 16,20 q-6,-8 -20,-6 q-14,0 -22,8z" fill="${col}"/>` + `<path d="M${x - rx},${y - 4} q2,-${ry - 4} ${rx},-${ry - 2} q${rx - 2},0 ${rx},${ry - 4}" stroke="${shade(col, 0.25)}" stroke-width="3" fill="none" opacity=".5"/>`; break
+    case 0: capTo(HY - 5, false); break
+    case 1: capTo(HY - 4); P.rect(CX - 9, HY - 4, 2, 5, id, hc); P.rect(CX + 8, HY - 4, 2, 5, id, hc); break
+    case 2: capTo(HY - 4); P.poly([[CX - 9, HY - 5], [CX + 9, HY - 5], [CX + 8, HY - 1], [CX + 4, HY - 3], [CX, HY - 1], [CX - 4, HY - 3], [CX - 8, HY - 1]], id, hc); break
+    case 3: capTo(HY - 4); P.poly([[CX - 9, HY - 4], [CX + 4, HY - 7], [CX + 9, HY - 3], [CX - 2, HY - 3], [CX - 8, HY]], id, hc); break
+    case 4: capTo(HY - 4); P.ell(CX - 1, HY - 10, 8, 4, id, hc); break
+    case 5: capTo(HY - 4)
+      ;[[-9, -2, -14, -6], [-6, -8, -9, -15], [-1, -9, 1, -17], [5, -8, 9, -15], [9, -3, 14, -7]].forEach(([a, b, c2, d]) => P.poly([[CX + a - 3, HY + b + 2], [CX + c2, HY + d], [CX + a + 3, HY + b + 2]], id, hc))
+      P.poly([[CX - 9, HY - 5], [CX - 3, HY - 1], [CX + 1, HY - 5], [CX + 5, HY - 1], [CX + 9, HY - 5]], id, hc); break
+    case 6: P.ell(CX, HY - 1, 9, 9.5, id, hc, (x, y) => y <= HY - 6 && Math.abs(x - CX) <= 2); P.poly([[CX - 3, HY - 8], [CX, HY - 18], [CX + 3, HY - 8]], id, hc); break
+    case 7: case 8: case 9: capTo(HY - 4); if (t === 9) for (const dx of [-7, -3, 1, 5]) P.ell(CX + dx, HY - 6, 2.5, 2.5, id, hc); break
+    case 10: capTo(HY - 4); P.ell(CX, HY - 13, 4.5, 4, id, hc); break
+    case 13: case 14: capTo(HY - 4); P.rect(CX - 10, HY - 4, 3, 10, id, hc); P.rect(CX + 8, HY - 4, 3, 10, id, hc); break
+    case 15: case 20: capTo(HY - 4); P.rect(CX - 9, HY - 5, 19, 4, id, hc); P.rect(CX - 10, HY - 4, 3, 9, id, hc); P.rect(CX + 8, HY - 4, 3, 9, id, hc); break
+    case 21: capTo(HY - 4); P.poly([[CX - 9, HY - 5], [CX + 9, HY - 6], [CX + 2, HY + 1], [CX - 5, HY + 2]], id, hc); break
+    case 22: capTo(HY - 5, false); for (const dx of [-8, -4, 0, 4, 8]) P.ell(CX + dx, HY - 7, 2.6, 2.6, id, hc); P.ell(CX - 9, HY - 2, 2, 2.5, id, hc); P.ell(CX + 9, HY - 2, 2, 2.5, id, hc); break
+    case 24: P.ell(CX + 1, HY - 8, 8.5, 4.5, id, hc); P.ell(CX, HY - 1, 9, 9.5, id, hc, (x, y) => y <= HY - 5); break
+    default: capTo(HY - 4)
   }
-  if (hl && t === 19) s += `<path d="M${x - 24},${y + 10} q4,24 24,26 q20,-2 24,-26 q-6,10 -24,10 q-18,0 -24,-10z" fill="${col}" opacity=".9"/>` // calvo con barba
-  else if (hl) s += `<path d="M${x - 15},${top - 3} q5,5 3,12" stroke="${shade(col, 0.6)}" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M${x - 2},${top - 5} q4,5 2,11" stroke="${shade(col, 0.6)}" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M${x + 12},${top - 3} q-3,5 -1,11" stroke="${shade(col, 0.6)}" stroke-width="3.5" stroke-linecap="round" fill="none"/>`
-  return s
+  if (hl) { const lc = mix(hc, [255, 248, 220], 0.62); for (const [x, y] of [[CX - 6, HY - 7], [CX - 5, HY - 8], [CX - 5, HY - 6], [CX - 4, HY - 7], [CX - 4, HY - 5], [CX - 1, HY - 9], [CX, HY - 8], [CX, HY - 6], [CX + 1, HY - 7], [CX + 3, HY - 8], [CX + 4, HY - 7], [CX + 4, HY - 5], [CX + 5, HY - 6]]) P.dot(x, y, lc, id) }
 }
-function noseSVG(t, skin) {
-  const { x } = HEAD, y = 70, d = shade(skin, -0.32)
-  const st = `stroke="${d}" stroke-width="2.2" stroke-linecap="round" fill="none"`
-  return [
-    `<circle cx="${x}" cy="${y}" r="2" fill="${d}"/>`,
-    `<path d="M${x},${y - 7} L${x},${y + 2}" ${st}/>`,
-    `<path d="M${x},${y - 8} q5,8 -3,10" ${st}/>`,
-    `<ellipse cx="${x}" cy="${y}" rx="5" ry="4" fill="${shade(skin, -0.12)}"/>`,
-    `<path d="M${x - 6},${y + 1} q6,5 12,0" ${st}/><circle cx="${x - 4}" cy="${y}" r="1.2" fill="${d}"/><circle cx="${x + 4}" cy="${y}" r="1.2" fill="${d}"/>`,
-    `<circle cx="${x}" cy="${y}" r="3.6" fill="${shade(skin, -0.16)}"/>`,
-    `<path d="M${x},${y - 6} L${x - 4},${y + 2} L${x + 4},${y + 2}z" fill="${shade(skin, -0.14)}"/>`,
-    `<path d="M${x + 1},${y - 8} L${x - 3},${y + 1} L${x + 3},${y + 1}" ${st}/>`,
-    `<path d="M${x + 3},${y - 6} q2,6 -3,8" stroke="${shade(skin, -0.2)}" stroke-width="3" stroke-linecap="round" fill="none" opacity=".6"/>`,
-    `<path d="M${x - 2},${y - 6} q8,6 -1,8" ${st}/>`
-  ][t] || ""
+function face(P, v, head) {
+  const skin = hex(SKIN[v.skin][1]), ec = hex(EYE_C[v.eyes][1]), dark = [40, 26, 34], white = [250, 250, 248], brow = LINE(hex(HAIR_C[v.hairC][1]))
+  for (const ex of [CX - 4, CX + 3]) { P.dot(ex, HY, dark, head); P.dot(ex + 1, HY, dark, head); P.dot(ex, HY + 1, white, head); P.dot(ex + 1, HY + 1, ec, head); P.dot(ex, HY + 2, ec, head); P.dot(ex + 1, HY + 2, dark, head) }
+  P.hline(CX - 5, CX - 3, HY - 2, brow, head); P.hline(CX + 3, CX + 5, HY - 2, brow, head)
+  const sd = SHADOW(SHADOW(skin)), mt = [150, 60, 64], n = v.nose
+  const nose = [[[0, 4]], [[0, 3], [0, 4]], [[0, 3], [1, 4]], [[0, 4], [-1, 4], [1, 4]], [[-1, 4], [1, 4]], [[0, 4]], [[0, 3], [-1, 4], [1, 4]], [[1, 3], [0, 4]], [[1, 3], [1, 4]], [[0, 3], [-1, 4]]][n] || [[0, 4]]
+  nose.forEach(([dx, dy]) => P.dot(CX + dx, HY + dy, n === 5 ? SHADOW(skin) : sd, head))
+  const y = HY + 6
+  const M = [[[-1, 0], [0, 1], [1, 1], [2, 0]], [[-2, 0], [-1, 1], [0, 1], [1, 1], [2, 0], [-1, 0], [0, 0], [1, 0]], [[-1, 0], [0, 0], [1, 0]], [[0, 0], [0, 1], [1, 0], [1, 1]], [[-1, 0], [0, 0], [1, 0], [2, -1]],
+    [[-1, 0], [0, 0], [1, 0], [2, 0], [0, 1], [1, 1]], [[-1, 1], [0, 0], [1, 0], [2, 1]], [[0, 0], [1, 0]], [[-2, 0], [2, 0], [-1, 1], [0, 1], [1, 1], [-1, 0], [0, 0], [1, 0]], [[-1, 0], [0, 0], [1, 0], [1, 1]], [[-1, 0], [0, 0], [1, 0], [0, 1]], [[0, 0], [1, 0], [0, 1], [1, 1]]][v.mouth] || [[0, 0]]
+  M.forEach(([dx, dy]) => P.dot(CX + dx, y + dy, mt, head))
+  if (v.mouth === 1) [-1, 0, 1].forEach(dx => P.dot(CX + dx, y, white, head))
+  if (v.mouth === 5) P.dot(CX, y + 1, [230, 110, 130], head)
+  if (v.mouth === 9) P.dot(CX + 1, y + 1, white, head)
+  if (v.mouth === 11) P.dot(CX, y, [70, 30, 30], head)
+  if (v.mouth === 8 || v.mouth === 3) P.dot(CX, y + 1, [90, 30, 36], head)
+  P.dot(CX - 6, HY + 4, mix(skin, [240, 120, 120], 0.35), head); P.dot(CX + 6, HY + 4, mix(skin, [240, 120, 120], 0.35), head)
 }
-function mouthSVG(t) {
-  const { x } = HEAD, y = 81, lip = "#7a2e2e", st = `stroke="${lip}" stroke-width="2.4" stroke-linecap="round" fill="none"`
-  return [
-    `<path d="M${x - 8},${y - 1} q8,7 16,0" ${st}/>`,
-    `<path d="M${x - 10},${y - 2} q10,12 20,0z" fill="#5a1f22"/><path d="M${x - 8},${y - 1} l16,0 l-1,2 l-14,0z" fill="#fff"/>`,
-    `<path d="M${x - 7},${y} L${x + 7},${y}" ${st}/>`,
-    `<ellipse cx="${x}" cy="${y + 1}" rx="4" ry="5" fill="#5a1f22"/>`,
-    `<path d="M${x - 7},${y} q9,4 14,-4" ${st}/>`,
-    `<path d="M${x - 8},${y - 1} q8,7 16,0" ${st}/><path d="M${x - 3},${y + 2} q3,7 6,0z" fill="#e0607a"/>`,
-    `<path d="M${x - 8},${y + 3} q8,-7 16,0" ${st}/>`,
-    `<path d="M${x - 6},${y} L${x + 6},${y}" stroke="${lip}" stroke-width="1.6" stroke-linecap="round"/>`,
-    `<path d="M${x - 11},${y - 3} q11,16 22,0z" fill="#5a1f22"/><path d="M${x - 5},${y + 5} q5,3 10,0" stroke="#e0607a" stroke-width="3" stroke-linecap="round"/>`,
-    `<path d="M${x - 8},${y - 1} q8,7 16,0" ${st}/><path d="M${x + 3},${y + 2} l2,5 l2,-5z" fill="#fff"/>`,
-    `<path d="M${x - 8},${y} q4,-4 8,-1 q4,-3 8,1 q-8,7 -16,0z" fill="#c2414e"/>`,
-    `<circle cx="${x + 2}" cy="${y + 1}" r="3" fill="none" stroke="${lip}" stroke-width="2.4"/>`
-  ][t] || ""
-}
-function topSVG(o, skin, sh, armsBack) {
-  const c = o.c, d = shade(c, -0.22), t = o.t
-  const torso = `<path d="M72,110 q28,-8 56,0 l4,40 l-6,42 l-52,0 l-6,-42z" fill="${c}"/>`
-  let deco = ""
-  if (t === 1) deco = [124, 138, 152, 166, 180].map(y => `<path d="M${y > 170 ? 76 : 73},${y} L${y > 170 ? 124 : 127},${y}" stroke="${shade(c, 0.75)}" stroke-width="5"/>`).join("")
-  if (t === 2) deco = `<path d="M84,106 q16,14 32,0 q-4,-12 -16,-12 q-12,0 -16,12z" fill="${d}"/><rect x="84" y="160" width="32" height="16" rx="5" fill="${d}"/><path d="M95,112 l-2,22 M105,112 l2,22" stroke="${shade(c, 0.6)}" stroke-width="2"/>`
-  if (t === 3) deco = `<path d="M90,108 L100,124 L110,108" stroke="${shade(c, 0.7)}" stroke-width="4" fill="none"/><text x="100" y="166" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="26" fill="${shade(c, 0.75)}">5</text>`
-  if (t === 4) deco = `<path d="M88,106 L100,120 L112,106 L106,104 L100,112 L94,104z" fill="${shade(c, 0.5)}"/>` + [128, 144, 160, 176].map(y => `<circle cx="100" cy="${y}" r="2.2" fill="${d}"/>`).join("") + `<path d="M100,120 L100,190" stroke="${d}" stroke-width="1.2"/>`
-  if (t === 5) deco = `<path d="M100,110 L100,192" stroke="${shade(c, 0.45)}" stroke-width="2.5"/><path d="M86,106 L96,122 L100,112 L104,122 L114,106z" fill="${d}"/><path d="M72,182 l56,0 l0,10 l-56,0z" fill="${d}"/>`
-  if (t === 6) deco = `<path d="M82,108 q18,22 36,0" fill="${skin}"/>`
-  if (t === 7) deco = `<path d="M72,182 l56,0 l0,10 l-56,0z" fill="${d}"/>` + [126, 140, 154].map(y => `<path d="M78,${y} l8,6 l8,-6 l8,6 l8,-6 l8,6 l8,-6" stroke="${shade(c, 0.45)}" stroke-width="2.5" fill="none"/>`).join("")
-  if (t === 8) deco = `<path d="M90,106 L112,160 L128,158 L128,112z" fill="${d}"/><path d="M88,106 L110,160" stroke="${shade(c, 0.6)}" stroke-width="5"/><rect x="72" y="158" width="56" height="9" fill="${shade(c, 0.55)}"/>`
-  if (t === 9) deco = `<path d="M72,110 q28,-8 56,0 l4,40 l-6,42 l-52,0 l-6,-42z" fill="#f1f1ee"/><path d="M72,110 l14,-2 l6,40 l-4,44 l-14,0 l-6,-42z M128,110 l-14,-2 l-6,40 l4,44 l14,0 l6,-42z" fill="${c}"/><circle cx="83" cy="150" r="1.8" fill="${d}"/><circle cx="83" cy="166" r="1.8" fill="${d}"/>`
-  const neck = t === 6 ? "" : t === 2 ? "" : `<path d="M88,108 q12,10 24,0" stroke="${d}" stroke-width="3" fill="none"/>`
-  return torso + deco + neck
-}
-function sleeveCol(o) { return o.t === 9 ? "#f1f1ee" : o.c }
-function bottomSVG(o, skin, legs) {
-  const c = o.c, d = shade(c, -0.22), t = o.t, W = 15
-  const [L, Rr] = legs
-  let s = ""
-  if (t === 3) { // falda: piernas de piel y falda encima
-    s += line(L.x, L.y, L.ex, L.ey, skin, 12) + line(L.ex, L.ey, L.hx, L.hy, skin, 11) + line(Rr.x, Rr.y, Rr.ex, Rr.ey, skin, 12) + line(Rr.ex, Rr.ey, Rr.hx, Rr.hy, skin, 11)
-    s += `<path d="M74,186 L126,186 L136,230 L64,230z" fill="${c}"/><path d="M80,230 l6,-40 M94,230 l2,-42 M106,230 l-2,-42 M120,230 l-6,-40" stroke="${d}" stroke-width="1.6"/>`
-    return s
-  }
-  const full = t !== 2
-  for (const g of [L, Rr]) {
-    s += line(g.x, g.y, g.ex, g.ey, c, W + 2)
-    s += full ? line(g.ex, g.ey, g.hx, g.hy, c, W) : line(g.ex, g.ey, g.hx, g.hy, skin, 11)
-    if (t === 4) s += `<path d="M${pt(g.x + (g.side * 6), g.y)}L${pt(g.ex + g.side * 6, g.ey)}L${pt(g.hx + g.side * 5, g.hy - 4)}" stroke="#fff" stroke-width="2.4" fill="none" opacity=".85"/>` + line(g.hx, g.hy - 6, g.hx, g.hy - 2, shade(c, -0.35), W)
-    if (t === 1) s += `<path d="M${pt(g.ex - 5, g.ey)}l4,3 l5,-2" stroke="${shade(c, 0.4)}" stroke-width="1.5" fill="none"/>`
-  }
-  s += `<path d="M76,184 L124,184 L126,198 L74,198z" fill="${c}"/><path d="M76,186 L124,186" stroke="${d}" stroke-width="3"/>`
-  if (t === 2) s += [L, Rr].map(g => line(g.x + (g.ex - g.x) * 0.92, g.y + (g.ey - g.y) * 0.92, g.ex, g.ey, d, W + 3)).join("")
-  return s
-}
-function shoeSVG(o, g) { // los zapatos se dibujan un poco mas grandes alrededor del pie
-  const x = g.hx, y = g.hy + 3
-  return `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(1.45) translate(${(-x).toFixed(1)},${(-y).toFixed(1)})">${shoeRaw(o, g)}</g>`
-}
-function shoeRaw(o, g) {
-  const c = o.c, d = shade(c, -0.3), t = o.t, x = g.hx, y = g.hy + 3, f = g.side
-  const sole = t === 0 || t === 2 ? "#f4f4f2" : t === 4 ? shade(c, -0.4) : "#222"
-  let s = ""
-  if (t === 1) s += line(x, y - 16, x, y - 2, c, 15)
-  if (t === 2) s += line(x, y - 10, x, y - 2, c, 15)
-  if (t === 4) { s += `<path d="M${x - 9 + f * 3},${y + 3} q${10 + f * 2},-6 ${18},0 l0,3 l-18,0z" fill="${sole}"/>` + line(x - 6, y - 2, x + 6 + f * 4, y - 2, c, 3) + line(x - 3, y - 6, x + 3 + f * 3, y + 1, c, 3); return s }
-  s += `<path d="M${x - 9 + (f > 0 ? 0 : -6)},${y + 4} q0,-12 ${11},-12 q${10},2 ${13},12z" fill="${c}"/>`
-  s += `<rect x="${x - 10 + (f > 0 ? 0 : -6)}" y="${y + 3}" width="${25}" height="4" rx="2" fill="${sole}"/>`
-  if (t === 0 || t === 2) s += `<path d="M${x - 3 + (f > 0 ? 0 : -6)},${y - 4} l8,0 M${x - 2 + (f > 0 ? 0 : -6)},${y - 1} l8,0" stroke="${t === 0 && c === "#f1f1ee" ? "#999" : "#fff"}" stroke-width="1.5"/>`
-  if (t === 3) s += `<path d="M${x - 4 + (f > 0 ? 0 : -6)},${y - 5} q5,-3 10,0" stroke="${shade(c, 0.5)}" stroke-width="1.5" fill="none"/>`
-  return s
-}
-function accSVG(o, back) {
-  if (o.t < 0) return ""
-  const c = o.c, d = shade(c, -0.3), { x, y, rx, ry } = HEAD, top = y - ry, t = o.t
-  if (back) { // detras del cuerpo
-    if (t === 22) return `<path d="M74,108 L126,108 L148,250 L52,250z" fill="${c}"/><path d="M74,108 L126,108 L132,140 L68,140z" fill="${d}" opacity=".4"/>`
-    if (t === 17) return `<rect x="66" y="116" width="68" height="64" rx="14" fill="${c}"/>`
-    return ""
-  }
-  switch (t) {
-    case 0: return `<path d="M${x - rx - 2},${y - 10} q0,-${ry + 6} ${rx + 2},-${ry + 6} q${rx + 2},0 ${rx + 2},${ry + 6}z" fill="${c}"/><path d="M${x + 4},${y - 12} q26,-2 40,6 q-18,4 -40,2z" fill="${d}"/>`
-    case 1: return `<path d="M${x - rx - 2},${y - 10} q0,-${ry + 6} ${rx + 2},-${ry + 6} q${rx + 2},0 ${rx + 2},${ry + 6}z" fill="${c}"/><path d="M${x - 4},${y - 12} q-26,-2 -40,6 q18,4 40,2z" fill="${d}"/>`
-    case 2: return `<path d="M${x - rx - 2},${y - 6} q0,-${ry + 12} ${rx + 2},-${ry + 12} q${rx + 2},0 ${rx + 2},${ry + 12}z" fill="${c}"/><rect x="${x - rx - 3}" y="${y - 14}" width="${2 * rx + 6}" height="9" rx="4" fill="${d}"/><circle cx="${x}" cy="${top - 14}" r="7" fill="${shade(c, 0.4)}"/>`
-    case 3: return `<ellipse cx="${x}" cy="${y - 20}" rx="54" ry="9" fill="${c}"/><path d="M${x - 26},${y - 22} q2,-34 26,-30 q24,-4 26,30z" fill="${c}"/><path d="M${x - 26},${y - 26} q26,6 52,0" stroke="${d}" stroke-width="4" fill="none"/>`
-    case 4: return `<ellipse cx="${x}" cy="${y - 22}" rx="42" ry="7" fill="${c}"/><rect x="${x - 22}" y="${top - 34}" width="44" height="40" fill="${c}"/><rect x="${x - 22}" y="${y - 34}" width="44" height="7" fill="#c2343b"/>`
-    case 5: return `<path d="M${x - 24},${top + 6} L${x - 26},${top - 16} L${x - 12},${top - 4} L${x},${top - 22} L${x + 12},${top - 4} L${x + 26},${top - 16} L${x + 24},${top + 6}z" fill="${c}" stroke="${d}" stroke-width="2"/><circle cx="${x}" cy="${top - 2}" r="3" fill="#c2343b"/>`
-    case 6: return `<path d="M${x - rx - 1},${y - 6} q2,-${ry + 4} ${rx + 1},-${ry + 4} q${rx},0 ${rx + 1},${ry + 4}" stroke="${c}" stroke-width="5" fill="none"/>`
-    case 7: return `<path d="M${x + 14},${top + 2} l-12,-8 l0,14z M${x + 14},${top + 2} l12,-8 l0,14z" fill="${c}"/><circle cx="${x + 14}" cy="${top + 2}" r="3.5" fill="${d}"/>`
-    case 8: return `<circle cx="88" cy="62" r="8" fill="none" stroke="${c}" stroke-width="2.6"/><circle cx="112" cy="62" r="8" fill="none" stroke="${c}" stroke-width="2.6"/><path d="M96,62 L104,62" stroke="${c}" stroke-width="2.4"/>`
-    case 9: return `<rect x="79" y="55" width="18" height="13" rx="2" fill="none" stroke="${c}" stroke-width="3"/><rect x="103" y="55" width="18" height="13" rx="2" fill="none" stroke="${c}" stroke-width="3"/><path d="M97,60 L103,60" stroke="${c}" stroke-width="2.6"/>`
-    case 10: return `<path d="M77,56 L97,56 L95,68 q-8,4 -16,0z M103,56 L123,56 L121,68 q-8,4 -16,0z" fill="${c}" opacity=".92"/><path d="M97,58 L103,58" stroke="${c}" stroke-width="3"/><path d="M81,59 l5,0" stroke="#fff" stroke-width="2" opacity=".6"/>`
-    case 11: return `<ellipse cx="112" cy="62" rx="9" ry="8" fill="${c}"/><path d="M${x - rx},${y - 18} L${x + rx},${y - 4}" stroke="${c}" stroke-width="2"/>`
-    case 12: return `<path d="M${x - rx - 2},${y} q0,-${ry + 10} ${rx + 2},-${ry + 10} q${rx + 2},0 ${rx + 2},${ry + 10}" stroke="${c}" stroke-width="5" fill="none"/><rect x="${x - rx - 9}" y="${y - 10}" width="12" height="22" rx="5" fill="${c}"/><rect x="${x + rx - 3}" y="${y - 10}" width="12" height="22" rx="5" fill="${c}"/>`
-    case 13: return `<path d="M76,100 q24,14 48,0 l2,12 q-26,14 -52,0z" fill="${c}"/><path d="M112,108 l6,40 l10,-2 l-6,-38z" fill="${d}"/>`
-    case 14: return `<path d="M82,104 q18,30 36,0" stroke="${c}" stroke-width="2.4" fill="none"/><circle cx="100" cy="122" r="5" fill="${c}"/>`
-    case 15: return `<path d="M96,108 L104,108 L102,114 L106,150 L100,158 L94,150 L98,114z" fill="${c}"/>`
-    case 16: return `<path d="M100,110 l-12,-6 l0,12z M100,110 l12,-6 l0,12z" fill="${c}"/><circle cx="100" cy="110" r="3" fill="${d}"/>`
-    case 17: return `<path d="M80,110 L84,180 M120,110 L116,180" stroke="${d}" stroke-width="6" stroke-linecap="round"/>`
-    case 18: return `<rect x="${x - rx}" y="${y - 22}" width="${2 * rx}" height="8" rx="3" fill="${c}"/>`
-    case 19: return `<path d="M82,72 q18,-6 36,0 l-2,14 q-16,10 -32,0z" fill="${c}"/><path d="M82,74 L72,66 M118,74 L128,66" stroke="${d}" stroke-width="1.5"/>`
-    case 20: return `<circle cx="${x - rx + 1}" cy="${y + 10}" r="3.5" fill="${c}"/><circle cx="${x + rx - 1}" cy="${y + 10}" r="3.5" fill="${c}"/>`
-    case 21: return `<path d="M76,58 q12,-8 24,2 q12,-10 24,-2 l-2,12 q-10,4 -22,-2 q-12,6 -22,2z" fill="${c}"/><ellipse cx="88" cy="63" rx="4" ry="3" fill="#fff" opacity=".2"/>`
-    case 22: return `<path d="M76,106 q24,10 48,0" stroke="${shade(c, -0.3)}" stroke-width="5" fill="none"/>`
-    case 23: return `<path d="M94,108 L100,130 L106,108" stroke="#2f63d6" stroke-width="4" fill="none"/><circle cx="100" cy="138" r="9" fill="${c}" stroke="${d}" stroke-width="2"/><path d="M100,133 l2,4 l4,0 l-3,3 l1,4 l-4,-2 l-4,2 l1,-4 l-3,-3 l4,0z" fill="${d}"/>`
-    case 24: return `<path d="M${x - rx - 1},${y - 14} q${rx},-16 ${2 * rx + 2},0 l0,8 q-${rx},-12 -${2 * rx + 2},0z" fill="${c}"/><path d="M${x + rx},${y - 10} l12,6 l-4,-12z" fill="${c}"/>`
-  }
-  return ""
+const DIGIT = ["111", "100", "111", "001", "111"]
+function topDeco(P, o, skin, T) {
+  const c = hex(o.c), t = o.t, dk = LINE(c), wh = hex("#f0f0ea"), lt = mix(c, [255, 255, 250], 0.7)
+  if (t === 1) for (let y = 30; y <= 46; y += 3) P.hline(28, 52, y, lt, T)
+  if (t === 2) { for (let x = 34; x < 47; x++) for (let y = 40; y < 44; y++) P.dot(x, y, SHADOW(c), T); P.hline(34, 46, 40, dk, T); P.vline(38, 28, 33, wh, T); P.vline(42, 28, 33, wh, T) }
+  if (t === 3) { DIGIT.forEach((r, yy) => [...r].forEach((b, xx) => { if (b === "1") P.dot(39 + xx, 33 + yy, lt, T) })); P.vline(30, 30, 46, lt, T); P.vline(50, 30, 46, lt, T); for (let k = 0; k < 3; k++) { P.dot(38 + k, 27 + k, dk, T); P.dot(42 - k, 27 + k, dk, T) } }
+  if (t === 4) { for (const [x, y] of [[36, 26], [37, 27], [38, 28], [44, 26], [43, 27], [42, 28]]) P.dot(x, y, wh, T); P.vline(40, 28, 47, SHADOW(c), T); for (let y = 31; y <= 46; y += 4) P.dot(41, y, dk, T) }
+  if (t === 5) { for (let y = 27; y <= 47; y++) { P.dot(39, y, hex("#3a3a44"), T); P.dot(40, y, hex("#cfcfd6"), T); P.dot(41, y, hex("#3a3a44"), T) } for (const [x, y] of [[36, 26], [37, 27], [44, 26], [43, 27]]) P.dot(x, y, LIGHT(c), T); P.hline(30, 50, 47, SHADOW(c), T) }
+  if (t === 6) { for (let y = 26; y <= 28; y++) { P.hline(29, 32, y, skin, T); P.hline(48, 51, y, skin, T) } P.hline(36, 44, 26, skin, T); P.hline(37, 43, 27, skin, T) }
+  if (t === 7) { for (const y0 of [32, 37, 42]) for (let x = 29; x <= 51; x++) P.dot(x, y0 + ((x % 4) < 2 ? 0 : 1), mix(c, [255, 255, 255], 0.5), T); P.hline(30, 50, 47, SHADOW(c), T) }
+  if (t === 8) { for (let k = 0; k < 14; k++) { P.dot(36 + k, 27 + k, dk, T); P.dot(37 + k, 27 + k, LIGHT(c), T) } P.hline(29, 51, 41, mix(c, [255, 255, 255], 0.55), T); P.hline(29, 51, 42, mix(c, [255, 255, 255], 0.55), T) }
+  if (t === 9) { for (let y = 27; y <= 47; y++) for (let x = 37; x <= 43; x++) P.dot(x, y, wh, T); P.vline(37, 27, 47, dk, T); P.vline(43, 27, 47, dk, T); for (let y = 31; y <= 45; y += 4) P.dot(40, y, hex("#9a9aa2"), T) }
 }
 
-// avatar completo; a = indices de PARTS
-export function avatarSVG(a, opts = {}) {
-  const v = normAvatar(a, opts.seed)
-  const skin = SKIN[v.skin][1], hc = HAIR_C[v.hairC][1], ec = EYE_C[v.eyes][1]
+// ---------------- sprite completo ----------------
+function render(v) {
+  const P = new Px()
+  const skin = hex(SKIN[v.skin][1]), hc = hex(HAIR_C[v.hairC][1])
   const pose = POSES[v.pose], top = TOPS[v.top], bot = BOTTOMS[v.bottom], shoe = SHOES[v.shoes], acc = ACCS[v.acc], hair = HAIRS[v.hair]
-  const [la, lb, ra, rb] = pose.a, [lh, lk, rh, rk, lift] = pose.l
-  // piernas
-  const LL = Object.assign(limb(90, 190, lh, 44, lk, 42, -1), { x: 90, y: 190, side: -1 }), RL = Object.assign(limb(110, 190, rh, 44, rk, 42, 1), { x: 110, y: 190, side: 1 })
-  // brazos
-  const LA = limb(73, 114, la, 36, lb, 34, -1), RA = limb(127, 114, ra, 36, rb, 34, 1)
-  const slv = top.sl, sc = sleeveCol(top), sd = shade(sc, -0.12)
-  const arm = (sx, sy, A) => {
-    let s = ""
-    if (slv === "none") s += line(sx, sy, A.ex, A.ey, skin, 12) + line(A.ex, A.ey, A.hx, A.hy, skin, 11)
-    else if (slv === "short") s += line(sx, sy, A.ex, A.ey, skin, 12) + line(sx, sy, sx + (A.ex - sx) * 0.55, sy + (A.ey - sy) * 0.55, sc, 16) + line(A.ex, A.ey, A.hx, A.hy, skin, 11)
-    else s += line(sx, sy, A.ex, A.ey, sc, 15) + line(A.ex, A.ey, A.hx, A.hy, sc, 14) + line(A.ex + (A.hx - A.ex) * 0.86, A.ey + (A.hy - A.ey) * 0.86, A.hx, A.hy, sd, 14)
-    return s + `<circle cx="${A.hx.toFixed(1)}" cy="${A.hy.toFixed(1)}" r="7.5" fill="${skin}"/>`
+  const [la, lb, ra, rb, hideL, hideR] = pose.a, [lh, lk, rh, rk, lift] = pose.l
+  P.oy = lift + 8
+  const tc = hex(top.c), sc = top.t === 9 ? hex("#f0f0ea") : tc, bc = hex(bot.c), shc = hex(shoe.c), ac = hex(acc.c)
+  if (acc.t === 22) P.poly([[31, 26], [49, 26], [57, 80], [23, 80]], P.part(), ac)
+  if (acc.t === 17) P.rect(29, 29, 22, 18, P.part(), ac)
+  if (top.t === 2) P.ell(CX, 25, 9, 4, P.part(), tc)
+  hairBack(P, hair.t, hc)
+  // piernas y zapatos
+  const legs = [[seg(36, 51, lh, 17, lk, 17, -1), -1], [seg(44, 51, rh, 17, rk, 17, 1), 1]]
+  for (const [g, s] of legs) {
+    const id = P.part()
+    P.cap(g.x, g.y, g.ex, g.ey, 3.4, id, bot.t === 3 ? skin : bc)
+    P.cap(g.ex, g.ey, g.hx, g.hy, 3.0, id, bot.t === 2 || bot.t === 3 ? skin : bc)
+    if (bot.t === 2) { P.cap(g.x, g.y, g.ex, g.ey, 3.6, id, bc); P.hline(Math.round(g.ex - 3), Math.round(g.ex + 3), Math.round(g.ey), LINE(bc), id) }
+    if (bot.t === 1) { P.dot(g.ex + s, g.ey, LIGHT(bc), id); P.dot(g.ex, g.ey + 1, LIGHT(bc), id); P.dot(g.ex - s, g.ey - 4, LIGHT(bc), id) }
+    if (bot.t === 4) for (let k = 0; k <= 12; k++) { const tt = k / 12; P.dot(g.x + (g.ex - g.x) * tt + s * 2.6, g.y + (g.ey - g.y) * tt, [240, 240, 236], id); P.dot(g.ex + (g.hx - g.ex) * tt + s * 2.2, g.ey + (g.hy - g.ey) * tt, [240, 240, 236], id) }
+    if (bot.t === 0 || bot.t === 1 || bot.t === 4) P.hline(Math.round(g.hx - 3), Math.round(g.hx + 3), Math.round(g.hy), SHADOW(bc), id)
+    const sid = P.part(), fx = g.hx + s * 0.8, fy = g.hy + 2
+    if (shoe.t === 4) { P.ell(fx, fy, 3.6, 1.6, sid, skin); P.hline(Math.round(fx - 3), Math.round(fx + 3), Math.round(fy - 1), shc, sid); P.dot(fx, fy, shc, sid); P.rect(Math.round(fx - 4), Math.round(fy + 2), 9, 1, P.part(), LINE(shc)) }
+    else {
+      if (shoe.t === 1) P.cap(g.hx, g.hy - 5, g.hx, g.hy, 3.4, sid, shc)
+      if (shoe.t === 2) P.cap(g.hx, g.hy - 2, g.hx, g.hy, 3.4, sid, shc)
+      P.ell(fx, fy, shoe.t === 3 ? 3.6 : 4.2, 2.4, sid, shc)
+      const sole = shoe.t === 0 || shoe.t === 2 ? [244, 244, 240] : shoe.t === 3 ? [46, 36, 44] : SHADOW(SHADOW(shc))
+      P.hline(Math.round(fx - 4), Math.round(fx + 4), Math.round(fy + 2), sole, sid)
+      if (shoe.t === 0 || shoe.t === 2) { P.dot(fx - 1, fy - 1, [250, 250, 250], sid); P.dot(fx, fy - 1, [250, 250, 250], sid) }
+      if (shoe.t === 2) P.hline(Math.round(g.hx - 3), Math.round(g.hx + 3), Math.round(g.hy - 2), [244, 244, 240], sid)
+      if (shoe.t === 3) P.dot(fx - 1, fy - 1, LIGHT(LIGHT(shc)), sid)
+    }
   }
-  // un brazo que cruza hacia el cuerpo (cruzados, en la cintura, pensando) va encima de la playera
-  const front = (a1, a2) => a1 + a2 < -30
-  const face = `<ellipse cx="${HEAD.x}" cy="${HEAD.y}" rx="${HEAD.rx}" ry="${HEAD.ry}" fill="${skin}"/>` +
-    `<ellipse cx="${HEAD.x - HEAD.rx + 1}" cy="${HEAD.y + 4}" rx="5" ry="7" fill="${skin}"/><ellipse cx="${HEAD.x + HEAD.rx - 1}" cy="${HEAD.y + 4}" rx="5" ry="7" fill="${skin}"/>` +
-    [88, 112].map(ex => `<ellipse cx="${ex}" cy="62" rx="5.6" ry="6.4" fill="#fff"/><circle cx="${ex}" cy="63" r="3.8" fill="${ec}"/><circle cx="${ex}" cy="63" r="1.7" fill="#111"/><circle cx="${ex + 1.4}" cy="61.4" r="1.1" fill="#fff"/>`).join("") +
-    `<path d="M82,52 q6,-4 12,-1 M106,51 q6,-3 12,1" stroke="${shade(hc, -0.1)}" stroke-width="2.6" stroke-linecap="round" fill="none"/>` +
-    `<ellipse cx="83" cy="74" rx="4.5" ry="2.4" fill="#ff8a8a" opacity=".25"/><ellipse cx="117" cy="74" rx="4.5" ry="2.4" fill="#ff8a8a" opacity=".25"/>` +
-    noseSVG(v.nose, skin) + mouthSVG(v.mouth)
-  const body =
-    accSVG(acc, true) + hairBack(hair.t, hc) +
-    bottomSVG(bot, skin, [LL, RL]) + shoeSVG(shoe, LL) + shoeSVG(shoe, RL) +
-    (front(la, lb) ? "" : arm(73, 114, LA)) + (front(ra, rb) ? "" : arm(127, 114, RA)) +
-    `<rect x="92" y="88" width="16" height="20" rx="6" fill="${shade(skin, -0.08)}"/>` +
-    topSVG(top, skin) +
-    (front(la, lb) ? arm(73, 114, LA) : "") + (front(ra, rb) ? arm(127, 114, RA) : "") +
-    face + hairFront(hair.t, hc, hair.hl) + accSVG(acc, false)
-  const vb = opts.bust ? "40 10 120 120" : "-25 -6 250 300"
-  const label = opts.title ? `<title>${esc(opts.title)}</title>` : ""
-  const size = opts.px ? ` width="${opts.px[0]}" height="${opts.px[1]}" shape-rendering="crispEdges"` : ""
-  return `<svg class="av-svg" viewBox="${vb}"${size} xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(opts.title || "Avatar")}">${label}<g transform="translate(0,${lift})">${body}</g></svg>`
+  // cadera / falda
+  const hip = P.part(); P.rect(32, 46, 17, 7, hip, bc)
+  if (bot.t === 3) { P.poly([[31, 46], [49, 46], [53, 63], [27, 63]], hip, bc); for (const x of [32, 36, 40, 44, 48]) P.vline(x, 53, 62, SHADOW(bc), hip) }
+  P.hline(32, 48, 47, LINE(bc), hip)
+  if (bot.t === 1) { P.dot(36, 49, LIGHT(bc), hip); P.dot(44, 49, LIGHT(bc), hip) }
+  // brazos
+  const LA = seg(31, 29, la, 12, lb, 11, -1), RA = seg(49, 29, ra, 12, rb, 11, 1)
+  const inFront = (a1, a2, hide) => !hide && a1 + a2 < -40 && a1 >= 12
+  const arm = (A, hide) => {
+    const up = P.part(), fo = P.part(), sl = top.sl
+    P.cap(A.x, A.y, A.ex, A.ey, 2.7, up, sl === "long" ? sc : skin)
+    if (sl === "short") P.cap(A.x, A.y, A.x + (A.ex - A.x) * 0.6, A.y + (A.ey - A.y) * 0.6, 3.1, up, sc)
+    P.cap(A.ex, A.ey, A.hx, A.hy, 2.3, fo, sl === "long" ? sc : skin)
+    if (sl === "long") P.cap(A.ex + (A.hx - A.ex) * 0.8, A.ey + (A.hy - A.ey) * 0.8, A.hx, A.hy, 2.4, fo, SHADOW(sc))
+    if (!hide) P.ell(A.hx, A.hy + 0.6, 2.2, 2.2, P.part(), skin)
+  }
+  P.rect(37, 22, 7, 6, P.part(), SHADOW(skin))
+  if (!inFront(la, lb, hideL)) arm(LA, hideL); if (!inFront(ra, rb, hideR)) arm(RA, hideR)
+  const torso = P.part()
+  P.poly([[30, 26], [50, 26], [52, 31], [50, 48], [30, 48], [28, 31]], torso, tc)
+  if (top.t !== 6 && top.t !== 3) for (const [x, y] of [[38, 26], [39, 27], [40, 27], [41, 27], [42, 26]]) P.dot(x, y, LINE(tc), torso)
+  topDeco(P, top, skin, torso)
+  if (hideL) { P.hline(31, 33, 46, LINE(tc), torso) } if (hideR) { P.hline(47, 49, 46, LINE(tc), torso) }
+  if (inFront(la, lb, hideL)) arm(LA, hideL); if (inFront(ra, rb, hideR)) arm(RA, hideR)
+  // accesorios de cuello y pecho
+  const at = acc.t, dk = LINE(ac)
+  if (at === 17) { P.vline(32, 27, 44, dk, torso); P.vline(48, 27, 44, dk, torso); P.vline(33, 27, 44, ac, torso); P.vline(47, 27, 44, ac, torso) }
+  if (at === 13) { const k = P.part(); P.rect(33, 24, 15, 4, k, ac); P.rect(43, 27, 4, 9, k, ac) }
+  if (at === 14) { for (let x = 34; x <= 46; x++) P.dot(x, 27 + (Math.abs(x - 40) < 3 ? 2 : Math.abs(x - 40) < 5 ? 1 : 0), ac, torso); P.dot(40, 30, LIGHT(ac), torso) }
+  if (at === 15) for (let y = 28; y <= 40; y++) { P.dot(40, y, ac, torso); if (y > 29) P.dot(39, y, ac, torso); if (y > 31 && y < 39) P.dot(41, y, SHADOW(ac), torso) }
+  if (at === 16) for (const [x, y] of [[37, 27], [38, 28], [37, 29], [43, 27], [42, 28], [43, 29], [39, 28], [40, 28], [41, 28]]) P.dot(x, y, ac, torso)
+  if (at === 23) { P.vline(38, 27, 32, hex("#3a6ad8"), torso); P.vline(42, 27, 32, hex("#3a6ad8"), torso); for (const [x, y] of [[39, 33], [40, 33], [41, 33], [39, 34], [40, 34], [41, 34], [40, 35]]) P.dot(x, y, ac, torso) }
+  // cabeza
+  const head = P.part()
+  P.ell(CX, HY, 8, 9, head, skin); P.ell(CX - 8.5, HY + 1, 1.3, 2, head, skin); P.ell(CX + 8.5, HY + 1, 1.3, 2, head, skin)
+  face(P, v, head)
+  hairFront(P, hair.t, hc, hair.hl)
+  if (at >= 0 && ![13, 14, 15, 16, 17, 22, 23].includes(at)) {
+    const k = P.part(), lt2 = LIGHT(ac)
+    if (at === 0) { P.ell(CX, HY - 4, 9.5, 7, k, ac, (x, y) => y <= HY - 4); P.ell(CX - 1, HY - 4, 10, 2, P.part(), SHADOW(ac), (x, y) => y >= HY - 5) }
+    if (at === 1) { P.ell(CX, HY - 4, 9.5, 7, k, ac, (x, y) => y <= HY - 4); P.rect(CX + 6, HY - 8, 5, 2, k, SHADOW(ac)) }
+    if (at === 2) { P.ell(CX, HY - 4, 9.5, 8, k, ac, (x, y) => y <= HY - 3); P.hline(CX - 9, CX + 9, HY - 4, dk, k); P.ell(CX, HY - 13, 2.5, 2.5, P.part(), lt2) }
+    if (at === 3) { P.ell(CX, HY - 5, 15, 2.5, k, ac); P.ell(CX, HY - 9, 7.5, 5, k, ac, (x, y) => y <= HY - 5); P.hline(CX - 7, CX + 7, HY - 6, dk, k) }
+    if (at === 4) { P.ell(CX, HY - 5, 12, 2, k, ac); P.rect(CX - 7, HY - 18, 15, 13, k, ac); P.rect(CX - 7, HY - 8, 15, 2, k, hex("#c2343b")) }
+    if (at === 5) { P.poly([[CX - 7, HY - 7], [CX - 8, HY - 14], [CX - 4, HY - 10], [CX, HY - 15], [CX + 4, HY - 10], [CX + 8, HY - 14], [CX + 7, HY - 7]], k, ac); P.dot(CX, HY - 9, hex("#c2343b"), k) }
+    if (at === 6) P.ell(CX, HY - 1, 10, 10.5, k, ac, (x, y) => y <= HY - 4 && ((x - CX) ** 2 / 110 + (y - HY + 1) ** 2 / 121) > 0.72)
+    if (at === 7) { P.poly([[CX + 5, HY - 9], [CX + 1, HY - 12], [CX + 1, HY - 6]], k, ac); P.poly([[CX + 5, HY - 9], [CX + 9, HY - 12], [CX + 9, HY - 6]], k, ac); P.dot(CX + 5, HY - 9, dk, k) }
+    if (at === 8 || at === 9 || at === 10) {
+      const f = (x, y) => P.set(x, y, k, at === 10 ? ac : dk)
+      for (const ex of [CX - 5, CX + 2]) { if (at === 10) P.rect(ex, HY, 4, 3, k, ac); else { for (let x = ex; x < ex + 4; x++) { f(x, HY - 1); f(x, HY + 3) } for (let y = HY; y <= HY + 2; y++) { f(ex - 1, y); f(ex + 4, y) } } }
+      f(CX - 1, HY); f(CX, HY); if (at === 10) { P.dot(CX - 4, HY, lt2, k); P.dot(CX + 3, HY, lt2, k) }
+      if (at === 8) for (const ex of [CX - 5, CX + 2]) { f(ex - 1, HY - 1); f(ex + 4, HY - 1) }
+    }
+    if (at === 11) { P.ell(CX + 3.5, HY + 1.5, 2.5, 2, k, ac); for (let x = CX - 8; x <= CX + 8; x++) P.dot(x, HY - 3 + Math.round((x - CX) * 0.25), dk) }
+    if (at === 12) { P.ell(CX, HY - 1, 10, 10.5, k, ac, (x, y) => y <= HY - 5 && ((x - CX) ** 2 / 110 + (y - HY + 1) ** 2 / 121) > 0.8); P.rect(CX - 11, HY - 2, 3, 6, k, ac); P.rect(CX + 9, HY - 2, 3, 6, k, ac) }
+    if (at === 18) P.rect(CX - 8, HY - 6, 17, 2, k, ac)
+    if (at === 19) P.ell(CX, HY + 6, 6, 3.5, k, ac)
+    if (at === 20) { P.set(CX - 9, HY + 3, k, ac); P.set(CX + 9, HY + 3, k, ac) }
+    if (at === 21) { P.rect(CX - 7, HY - 1, 15, 4, k, ac); for (const x of [CX - 4, CX - 3, CX + 3, CX + 4]) P.dot(x, HY + 1, [20, 20, 26], k) }
+    if (at === 24) { P.ell(CX, HY - 2, 9.5, 9.5, k, ac, (x, y) => y >= HY - 7 && y <= HY - 5); P.poly([[CX + 8, HY - 6], [CX + 13, HY - 3], [CX + 11, HY - 8]], k, ac) }
+  }
+  return P.finish()
 }
 
-// ---------------- pixel art ----------------
-// el dibujo se rasteriza a baja resolucion sin suavizado, se le pone contorno oscuro de 1 pixel
-// y se muestra agrandado con los pixeles marcados (como los sprites de entrenadores)
-const PX_FULL = [80, 96], PX_BUST = [44, 44]
-const PX_CACHE = new Map(), PX_Q = new Map()
+// ---------------- salida ----------------
 const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
-let pxBusy = false
-function pxRender(key, v, bust) {
-  return new Promise(res => {
-    const [W, H] = bust ? PX_BUST : PX_FULL
-    const img = new Image()
-    img.onload = () => {
-      const cv = document.createElement("canvas"); cv.width = W; cv.height = H
-      const g = cv.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, W, H)
-      const d = g.getImageData(0, 0, W, H), a = d.data, solid = new Uint8Array(W * H)
-      for (let i = 0; i < W * H; i++) { if (a[i * 4 + 3] >= 110) { solid[i] = 1; a[i * 4 + 3] = 255 } else a[i * 4 + 3] = 0 }
-      // contorno exterior: cada pixel vacio junto a uno lleno toma el color del vecino muy oscurecido
-      const out = new Uint8ClampedArray(a)
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const i = y * W + x; if (solid[i]) continue
-        const nb = [x > 0 && i - 1, x < W - 1 && i + 1, y > 0 && i - W, y < H - 1 && i + W].find(j => j !== false && solid[j])
-        if (nb === undefined || nb === false) continue
-        out[i * 4] = a[nb * 4] * 0.28; out[i * 4 + 1] = a[nb * 4 + 1] * 0.24; out[i * 4 + 2] = a[nb * 4 + 2] * 0.3 + 12; out[i * 4 + 3] = 255
-      }
-      // contorno interior suave entre zonas de color muy distinto (pelo/cara, ropa/piel)
-      const lum = j => a[j * 4] * 0.3 + a[j * 4 + 1] * 0.59 + a[j * 4 + 2] * 0.11
-      for (let y = 0; y < H - 1; y++) for (let x = 0; x < W - 1; x++) {
-        const i = y * W + x; if (!solid[i]) continue
-        for (const j of [i + 1, i + W]) {
-          if (!solid[j]) continue
-          const di = Math.abs(a[i * 4] - a[j * 4]) + Math.abs(a[i * 4 + 1] - a[j * 4 + 1]) + Math.abs(a[i * 4 + 2] - a[j * 4 + 2])
-          if (di > 170) { const k = lum(i) < lum(j) ? i : j; out[k * 4] *= 0.62; out[k * 4 + 1] *= 0.62; out[k * 4 + 2] *= 0.66 }
-        }
-      }
-      d.data.set(out); g.putImageData(d, 0, 0)
-      const url = cv.toDataURL("image/png"); PX_CACHE.set(key, url); res(url)
-    }
-    img.onerror = () => res(null)
-    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(avatarSVG(v, { bust, px: [W, H] }))
-  })
+const CACHE = new Map()
+const keyOf = (v, bust) => (bust ? "b" : "f") + PARTS.map(([k]) => v[k]).join(".")
+export function avatarURL(a, opts = {}) {
+  if (typeof document === "undefined") return BLANK
+  const v = normAvatar(a, opts.seed), bust = !!opts.bust, key = keyOf(v, bust)
+  if (CACHE.has(key)) return CACHE.get(key)
+  const px = render(v), full = document.createElement("canvas"); full.width = W; full.height = H
+  full.getContext("2d").putImageData(new ImageData(px, W, H), 0, 0)
+  let cv = full
+  if (bust) { cv = document.createElement("canvas"); cv.width = 32; cv.height = 32; cv.getContext("2d").drawImage(full, CX - 16, POSES[v.pose].l[4] + 4, 32, 32, 0, 0, 32, 32) }
+  const url = cv.toDataURL("image/png"); CACHE.set(key, url); return url
 }
-async function pxFlush() {
-  if (pxBusy) return; pxBusy = true
-  while (PX_Q.size) {
-    const [key, { v, bust }] = PX_Q.entries().next().value; PX_Q.delete(key)
-    const url = PX_CACHE.get(key) || await pxRender(key, v, bust)
-    if (url) document.querySelectorAll(`img.av-px[data-avk="${key}"]`).forEach(im => { im.src = url })
-  }
-  pxBusy = false
-}
-const pxKey = (v, bust) => (bust ? "b" : "f") + PARTS.map(([k]) => v[k]).join(".")
 export function avatarImg(a, opts = {}) {
-  const v = normAvatar(a, opts.seed), bust = !!opts.bust, key = pxKey(v, bust), src = PX_CACHE.get(key)
-  if (!src) { PX_Q.set(key, { v, bust }); setTimeout(pxFlush, 0) }
-  return `<img class="av-px ${bust ? "bust" : ""}" data-avk="${key}" src="${src || BLANK}" alt="${esc(opts.title || "Avatar")}" draggable="false">`
+  return `<img class="av-px ${opts.bust ? "bust" : ""}" src="${avatarURL(a, opts)}" alt="${esc(opts.title || "Avatar")}" draggable="false">`
 }
 
 // ---------------- editor ----------------
