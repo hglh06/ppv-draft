@@ -464,7 +464,6 @@ function renderProfile(ti){
           <div class="p-cid"><span class="label">Pokemon favorito</span><span class="cid fav-up">${fav&&fav!=="-"?esc(fav):"Sin definir"}</span></div>
           <div class="p-share"><button type="button" class="btn" data-share="${ti}">⤴ Compartir perfil</button><a class="btn ghost" href="#h2h-${ti===ME?ME+"-9":ME+"-"+ti}">⚔ ${ti===ME?"Cara a cara":"Comparar con mi equipo"}</a>${window.__editProfile?window.__editProfile(ti):""}</div>
         </div>
-        ${window.__avatarBlock?window.__avatarBlock(ti):""}
       </div>
     </div>
   </section>
@@ -776,7 +775,7 @@ function renderMine(){
       <div class="label">Panel del trainer</div>
       <div class="mine-id">${crest(t)}<div><h1 style="font-family:var(--f-display);font-weight:900;text-transform:uppercase;font-size:clamp(2.6rem,7vw,5rem);line-height:.9">Hola, ${esc(coach)}</h1>
         <div class="chips"><span class="chip ab"><i>#${t.ab}</i></span><span class="chip cf" style="--cc:${C}"><i>${CONF[t.c].name} · #${t.rank}</i></span><span class="chip x"><i>${t.w}-${t.l} · ${t.pts} pts</i></span></div></div>
-        <a class="btn ghost" href="#team-${slug(t)}" style="margin-left:auto">Ver perfil de ${esc(t.n)}</a>${window.__avatarBlock?window.__avatarBlock(ME,true):""}</div>
+        <a class="btn ghost" href="#team-${slug(t)}" style="margin-left:auto">Ver perfil de ${esc(t.n)}</a></div>
       ${run?`<div class="mine-res"><span class="label">Temporada ${SEASON_N}</span><span><b>${run.txt}</b>${run.opp!=null?` por <a class="nm" href="#team-${slug(TEAMS[run.opp])}"><b>${esc(TEAMS[run.opp].n)}</b></a>`:""}</span></div>`:""}
     </div>
   </section>
