@@ -2,7 +2,7 @@
 // sala del draft, archivo de temporadas y mecanica de escape.
 import { supabase, rpc } from "./supabase.js"
 import { renderAdmin } from "./admin.js"
-import { avatarSVG, openAvatarEditor } from "./avatar.js"
+import { avatarImg, openAvatarEditor } from "./avatar.js"
 import { setupCards, renderEmporio, cardAnnounce, draftSlots, slotLocked, rosterCap, FA_CARDS, askConfirm, cardDef, cardFace } from "./emporio.js"
 import { renderRules, setupRules } from "./reglas.js"
 import { loadSeason } from "./data.js"
@@ -234,7 +234,7 @@ function pendingCard(p) {
 function avatarBlock(ti, panel) {
   const t = P.TEAMS[ti]; if (!t) return ""
   const mine = ti === P.ME && !P.IS_ARCHIVE, admin = can("season.manage")
-  return `<div class="p-avatar ${panel ? "in-panel" : ""}" data-avti="${ti}"><div class="av-frame">${avatarSVG(t.avatar, { seed: t.id, title: `Avatar de ${t.coach || t.n}` })}</div>
+  return `<div class="p-avatar ${panel ? "in-panel" : ""}" data-avti="${ti}"><div class="av-frame">${avatarImg(t.avatar, { seed: t.id, title: `Avatar de ${t.coach || t.n}` })}</div>
     ${mine || admin ? `<button type="button" class="btn ghost sm" data-avedit="${ti}">✎ ${mine ? "Editar mi avatar" : "Editar avatar"}</button>` : ""}</div>`
 }
 window.__avatarBlock = avatarBlock
@@ -251,7 +251,7 @@ function editAvatar(ti) {
   openAvatarEditor({ modal, current: t.avatar, seed: t.id, name: t.coach || t.n, onSave: async av => {
     await rpc("save_avatar", { p_team: t.id, p_avatar: av })
     t.avatar = av
-    document.querySelectorAll(`.p-avatar[data-avti="${ti}"] .av-frame`).forEach(f => { f.innerHTML = avatarSVG(av, { seed: t.id, title: `Avatar de ${t.coach || t.n}` }) })
+    document.querySelectorAll(`.p-avatar[data-avti="${ti}"] .av-frame`).forEach(f => { f.innerHTML = avatarImg(av, { seed: t.id, title: `Avatar de ${t.coach || t.n}` }) })
     toast("Avatar guardado.")
   } })
 }

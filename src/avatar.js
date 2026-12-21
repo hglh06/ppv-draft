@@ -310,37 +310,122 @@ export function avatarSVG(a, opts = {}) {
     face + hairFront(hair.t, hc, hair.hl) + accSVG(acc, false)
   const vb = opts.bust ? "40 10 120 120" : "-25 -6 250 300"
   const label = opts.title ? `<title>${esc(opts.title)}</title>` : ""
-  return `<svg class="av-svg" viewBox="${vb}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(opts.title || "Avatar")}">${label}<g transform="translate(0,${lift})">${body}</g></svg>`
+  const size = opts.px ? ` width="${opts.px[0]}" height="${opts.px[1]}" shape-rendering="crispEdges"` : ""
+  return `<svg class="av-svg" viewBox="${vb}"${size} xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(opts.title || "Avatar")}">${label}<g transform="translate(0,${lift})">${body}</g></svg>`
+}
+
+// ---------------- pixel art ----------------
+// el dibujo se rasteriza a baja resolucion sin suavizado, se le pone contorno oscuro de 1 pixel
+// y se muestra agrandado con los pixeles marcados (como los sprites de entrenadores)
+const PX_FULL = [80, 96], PX_BUST = [44, 44]
+const PX_CACHE = new Map(), PX_Q = new Map()
+const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+let pxBusy = false
+function pxRender(key, v, bust) {
+  return new Promise(res => {
+    const [W, H] = bust ? PX_BUST : PX_FULL
+    const img = new Image()
+    img.onload = () => {
+      const cv = document.createElement("canvas"); cv.width = W; cv.height = H
+      const g = cv.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, W, H)
+      const d = g.getImageData(0, 0, W, H), a = d.data, solid = new Uint8Array(W * H)
+      for (let i = 0; i < W * H; i++) { if (a[i * 4 + 3] >= 110) { solid[i] = 1; a[i * 4 + 3] = 255 } else a[i * 4 + 3] = 0 }
+      // contorno exterior: cada pixel vacio junto a uno lleno toma el color del vecino muy oscurecido
+      const out = new Uint8ClampedArray(a)
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = y * W + x; if (solid[i]) continue
+        const nb = [x > 0 && i - 1, x < W - 1 && i + 1, y > 0 && i - W, y < H - 1 && i + W].find(j => j !== false && solid[j])
+        if (nb === undefined || nb === false) continue
+        out[i * 4] = a[nb * 4] * 0.28; out[i * 4 + 1] = a[nb * 4 + 1] * 0.24; out[i * 4 + 2] = a[nb * 4 + 2] * 0.3 + 12; out[i * 4 + 3] = 255
+      }
+      // contorno interior suave entre zonas de color muy distinto (pelo/cara, ropa/piel)
+      const lum = j => a[j * 4] * 0.3 + a[j * 4 + 1] * 0.59 + a[j * 4 + 2] * 0.11
+      for (let y = 0; y < H - 1; y++) for (let x = 0; x < W - 1; x++) {
+        const i = y * W + x; if (!solid[i]) continue
+        for (const j of [i + 1, i + W]) {
+          if (!solid[j]) continue
+          const di = Math.abs(a[i * 4] - a[j * 4]) + Math.abs(a[i * 4 + 1] - a[j * 4 + 1]) + Math.abs(a[i * 4 + 2] - a[j * 4 + 2])
+          if (di > 170) { const k = lum(i) < lum(j) ? i : j; out[k * 4] *= 0.62; out[k * 4 + 1] *= 0.62; out[k * 4 + 2] *= 0.66 }
+        }
+      }
+      d.data.set(out); g.putImageData(d, 0, 0)
+      const url = cv.toDataURL("image/png"); PX_CACHE.set(key, url); res(url)
+    }
+    img.onerror = () => res(null)
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(avatarSVG(v, { bust, px: [W, H] }))
+  })
+}
+async function pxFlush() {
+  if (pxBusy) return; pxBusy = true
+  while (PX_Q.size) {
+    const [key, { v, bust }] = PX_Q.entries().next().value; PX_Q.delete(key)
+    const url = PX_CACHE.get(key) || await pxRender(key, v, bust)
+    if (url) document.querySelectorAll(`img.av-px[data-avk="${key}"]`).forEach(im => { im.src = url })
+  }
+  pxBusy = false
+}
+const pxKey = (v, bust) => (bust ? "b" : "f") + PARTS.map(([k]) => v[k]).join(".")
+export function avatarImg(a, opts = {}) {
+  const v = normAvatar(a, opts.seed), bust = !!opts.bust, key = pxKey(v, bust), src = PX_CACHE.get(key)
+  if (!src) { PX_Q.set(key, { v, bust }); setTimeout(pxFlush, 0) }
+  return `<img class="av-px ${bust ? "bust" : ""}" data-avk="${key}" src="${src || BLANK}" alt="${esc(opts.title || "Avatar")}" draggable="false">`
 }
 
 // ---------------- editor ----------------
-const SW = { hairC: HAIR_C, skin: SKIN, eyes: EYE_C } // categorias que se eligen con muestras de color
-const BUST = new Set(["hair", "nose", "mouth"])
+// cada categoria de 50 se elige en dos pasos: estilo y luego color (o variante)
+const COLORS = { // nombre de color -> hex, para las muestras
+  ...PAL }
+const SPLIT = {
+  pose: { a: ARMS.map(([n]) => n), b: LEGS.map(([n]) => n), la: "Brazos", lb: "Piernas", idx: (x, y) => x * LEGS.length + y, of: i => [Math.floor(i / LEGS.length), i % LEGS.length] },
+  hair: { a: HAIR_T, b: t => t === 19 ? ["Normal", "Con barba"] : ["Normal", "Con mechas"], la: "Corte", lb: "Variante", idx: (x, y) => x * 2 + y, of: i => [Math.floor(i / 2), i % 2] },
+  top: { a: TOP_T.map(([n]) => n), b: t => TOP_T[t][2], la: "Prenda", lb: "Color", idx: (x, y) => x * 5 + y, of: i => [Math.floor(i / 5), i % 5] },
+  bottom: { a: BOT_T.map(([n]) => n), b: t => BOT_T[t][1], la: "Prenda", lb: "Color", idx: (x, y) => x * 10 + y, of: i => [Math.floor(i / 10), i % 10] },
+  shoes: { a: SHOE_T.map(([n]) => n), b: t => SHOE_T[t][1], la: "Tipo", lb: "Color", idx: (x, y) => x * 10 + y, of: i => [Math.floor(i / 10), i % 10] },
+  acc: { a: ["Sin accesorio"].concat(ACC_T.map(([n]) => n)), b: t => t === 0 ? [] : ACC_T[t - 1][1], la: "Accesorio", lb: "Color", idx: (x, y) => x === 0 ? 0 : 1 + (x - 1) * 2 + y, of: i => i === 0 ? [0, 0] : [1 + Math.floor((i - 1) / 2), (i - 1) % 2] }
+}
+const SW = { hairC: HAIR_C, skin: SKIN, eyes: EYE_C }
+const GROUPS = [["Cuerpo", ["pose", "skin"]], ["Cabeza", ["hair", "hairC", "eyes", "nose", "mouth"]], ["Ropa", ["top", "bottom", "shoes"]], ["Extra", ["acc"]]]
+const THUMB_BUST = new Set(["hair", "nose", "mouth"])
 export function openAvatarEditor({ modal, current, seed, name, onSave }) {
-  let cur = normAvatar(current, seed), tab = "pose"
-  const m = modal(`<div class="av-ed"><div class="label">Tu avatar</div><h2>Personaliza a ${esc(name || "tu trainer")}</h2>
-    <div class="av-ed-body"><div class="av-ed-prev"><div class="av-big" id="avBig"></div>
-      <div class="av-ed-acts"><button type="button" class="btn ghost sm" id="avRand">🎲 Aleatorio</button><button type="button" class="btn sm" id="avSave">Guardar avatar</button></div><span id="avMsg"></span></div>
-    <div class="av-ed-side"><div class="av-tabs" role="tablist">${PARTS.map(([k, l, list]) => `<button type="button" role="tab" data-avtab="${k}">${l}<small>${list.length}</small></button>`).join("")}</div>
-      <div class="av-opts" id="avOpts"></div></div></div></div>`)
-  const el = m.el, big = el.querySelector("#avBig"), opts = el.querySelector("#avOpts")
-  const draw = () => { big.innerHTML = avatarSVG(cur, { title: name }) }
-  const grid = () => {
-    el.querySelectorAll("[data-avtab]").forEach(b => b.setAttribute("aria-selected", b.dataset.avtab === tab ? "true" : "false"))
-    const part = PARTS.find(p => p[0] === tab), list = part[2]
-    opts.innerHTML = SW[tab]
-      ? `<div class="av-sw">${SW[tab].map(([n, c], i) => `<button type="button" class="${cur[tab] === i ? "on" : ""}" data-avopt="${i}" title="${esc(n)}"><i style="background:${c}"></i><span>${esc(n)}</span></button>`).join("")}</div>`
-      : `<div class="av-grid">${list.map((o, i) => `<button type="button" class="${cur[tab] === i ? "on" : ""}" data-avopt="${i}" title="${esc(o.n)}">${avatarSVG({ ...cur, [tab]: i }, { bust: BUST.has(tab) })}<span>${i + 1}. ${esc(o.n)}</span></button>`).join("")}</div>`
+  const start = normAvatar(current, seed)
+  let cur = { ...start }, open = "pose"
+  const part = k => PARTS.find(p => p[0] === k)
+  const m = modal(`<div class="av-ed"><div class="av-ed-top"><div><div class="label">Tu avatar</div><h2>${esc(name || "Tu trainer")}</h2></div>
+      <div class="av-ed-acts"><button type="button" class="btn ghost sm" id="avRand">🎲 Aleatorio</button><button type="button" class="btn ghost sm" id="avUndo">↺ Deshacer</button><button type="button" class="btn sm" id="avSave">Guardar</button></div></div>
+    <div class="av-ed-body"><div class="av-stage"><div class="av-big" id="avBig"></div><span id="avMsg" class="av-msg"></span></div>
+      <div class="av-panel"><div class="av-rows" id="avRows"></div><div class="av-detail" id="avDetail"></div></div></div></div>`)
+  const el = m.el
+  const draw = () => { el.querySelector("#avBig").innerHTML = avatarImg(cur, { title: name }) }
+  const rows = () => {
+    el.querySelector("#avRows").innerHTML = GROUPS.map(([g, ks]) => `<div class="av-grp"><span class="label">${g}</span>${ks.map(k => { const [, l, list] = part(k)
+      return `<div class="av-row ${open === k ? "open" : ""}"><button type="button" class="av-arr" data-step="${k}|-1" aria-label="${l} anterior">◀</button>
+        <button type="button" class="av-cur" data-open="${k}" aria-expanded="${open === k}"><small>${l}</small><b>${esc(list[cur[k]].n)}</b></button>
+        <button type="button" class="av-arr" data-step="${k}|1" aria-label="${l} siguiente">▶</button></div>` }).join("")}</div>`).join("")
   }
+  const thumb = (k, v) => avatarImg({ ...cur, [k]: v }, { bust: THUMB_BUST.has(k) })
+  const detail = () => {
+    const k = open, [, l, list] = part(k), box = el.querySelector("#avDetail")
+    if (SW[k]) { box.innerHTML = `<h3>${l}</h3><div class="av-sw">${SW[k].map(([n, c], i) => `<button type="button" class="${cur[k] === i ? "on" : ""}" data-pick="${k}|${i}" title="${esc(n)}"><i style="background:${c}"></i><span>${esc(n)}</span></button>`).join("")}</div>`; return }
+    const sp = SPLIT[k]
+    if (!sp) { box.innerHTML = `<h3>${l}</h3><div class="av-grid">${list.map((o, i) => `<button type="button" class="${cur[k] === i ? "on" : ""}" data-pick="${k}|${i}">${thumb(k, i)}<span>${esc(o.n)}</span></button>`).join("")}</div>`; return }
+    const [x, y] = sp.of(cur[k]), bs = typeof sp.b === "function" ? sp.b(x) : sp.b
+    box.innerHTML = `<h3>${l}</h3><span class="label">${sp.la}</span><div class="av-grid">${sp.a.map((n, i) => { const yy = Math.min(y, Math.max(0, (typeof sp.b === "function" ? sp.b(i) : sp.b).length - 1))
+        return `<button type="button" class="${x === i ? "on" : ""}" data-pick="${k}|${sp.idx(i, yy)}">${thumb(k, sp.idx(i, yy))}<span>${esc(n)}</span></button>` }).join("")}</div>
+      ${bs.length ? `<span class="label">${sp.lb}</span><div class="av-sw">${bs.map((b, j) => { const hex = COLORS[b]
+        return `<button type="button" class="${y === j ? "on" : ""}" data-pick="${k}|${sp.idx(x, j)}">${hex ? `<i style="background:${hex}"></i>` : ""}<span>${esc(b)}</span></button>` }).join("")}</div>` : ""}`
+  }
+  const all = () => { draw(); rows(); detail() }
   el.addEventListener("click", e => {
-    const tb = e.target.closest("[data-avtab]"); if (tb) { tab = tb.dataset.avtab; grid(); return }
-    const ob = e.target.closest("[data-avopt]"); if (ob) { cur = { ...cur, [tab]: +ob.dataset.avopt }; draw(); opts.querySelectorAll("[data-avopt]").forEach(b => b.classList.toggle("on", b === ob)); return }
+    const st = e.target.closest("[data-step]"); if (st) { const [k, d] = st.dataset.step.split("|"), n = part(k)[2].length; cur = { ...cur, [k]: (cur[k] + +d + n) % n }; open = k; all(); return }
+    const op = e.target.closest("[data-open]"); if (op) { open = op.dataset.open; rows(); detail(); if (window.innerWidth < 1100) el.querySelector("#avDetail").scrollIntoView({ behavior: "smooth", block: "start" }); return }
+    const pk = e.target.closest("[data-pick]"); if (pk) { const [k, v] = pk.dataset.pick.split("|"); cur = { ...cur, [k]: +v }; all() }
   })
-  el.querySelector("#avRand").onclick = () => { cur = { ...defaultAvatar(Math.random().toString(36)), acc: Math.floor(Math.random() * ACCS.length) }; draw(); grid() }
+  el.querySelector("#avRand").onclick = () => { cur = { ...defaultAvatar(Math.random().toString(36)), acc: Math.floor(Math.random() * ACCS.length) }; all() }
+  el.querySelector("#avUndo").onclick = () => { cur = { ...start }; all() }
   el.querySelector("#avSave").onclick = async () => {
-    const msg = el.querySelector("#avMsg"); msg.textContent = "Guardando…"
-    try { await onSave(cur); m.close() } catch (err) { msg.className = "msg-err"; msg.textContent = err.message || String(err) }
+    const msg = el.querySelector("#avMsg"); msg.className = "av-msg"; msg.textContent = "Guardando…"
+    try { await onSave(cur); m.close() } catch (err) { msg.className = "av-msg msg-err"; msg.textContent = err.message || String(err) }
   }
-  draw(); grid()
+  all()
   return m
 }
