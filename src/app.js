@@ -1636,13 +1636,16 @@ function prLockBar(w,open){open=open.filter(p=>!prOwn(p));if(!open.length||!PPV.
   if(!canPick())return "";
   const n=open.filter(p=>PDRAFT[p.id]).length;
   return `<div class="pr-lock"><div><b>${n}/${open.length} elegidos</b><span>${d?`Cierra el ${esc(prFmt(d))}`:"Haz lock in para fijar tus pronósticos"} · después del lock in ya no se pueden cambiar</span></div><button type="button" class="btn" id="prLock" ${n?"":"disabled"}>🔒 Lock in${n?` (${n})`:""}</button></div>`;}
-function prCard(m){const pk=MYPICK[m.id],ws=winSide(m);
+/* con DQ, cualquier pronostico de esa serie cuenta como acierto */
+const prHit=(m,pk)=>!!pk&&(m.dq?true:pk===winSide(m));
+function prCard(m){const pk=MYPICK[m.id],ws=winSide(m),hit=prHit(m,pk);
   const opt=(s,t)=>`<button type="button" class="pr-opt ${pk===s?"on":""} ${ws===s?"won":"lost"}" disabled aria-pressed="${pk===s}" style="--c:${CONF[t.c].v}">${crest(t)}<span class="full">${esc(t.n)}</span><span class="short">#${t.ab}</span><b class="num">${s==="a"?m.ga:m.gb}</b></button>`;
-  return `<article class="pr ${pk?(pk===ws?"hit":"miss"):""}">${opt("a",TEAMS[m.a])}<span class="pr-vs">${pk?(pk===ws?"✓":"✗"):"VS"}</span>${opt("b",TEAMS[m.b])}</article>`;}
+  return `<article class="pr ${pk?(hit?"hit":"miss"):""}"${m.dq?' title="Serie con DQ: cuenta como acierto para todos los que la pronosticaron"':""}>${opt("a",TEAMS[m.a])}<span class="pr-vs">${pk?(hit?"✓":"✗"):"VS"}${m.dq?'<small class="pr-dq">DQ</small>':""}</span>${opt("b",TEAMS[m.b])}</article>`;}
 function renderPicks(){
   document.querySelectorAll("#prWeeks button").forEach(b=>{const w=+b.dataset.w;b.setAttribute("aria-pressed",w===prWeek);b.querySelector("small").textContent=PPV.PENDING.some(p=>p.w===w)?"Abierta":"Semana";});
   const done=MATCHES.filter(m=>m.w===prWeek),open=PPV.PENDING.filter(p=>p.w===prWeek);
-  const made=done.filter(m=>MYPICK[m.id]).length,hits=done.filter(m=>MYPICK[m.id]&&MYPICK[m.id]===winSide(m)).length;
+  const dq2=(PPV.DQ_BOTH||[]).filter(d=>d.w===prWeek&&MYPICK[d.id]).length; // DQ general: tambien cuenta como acierto
+  const made=done.filter(m=>MYPICK[m.id]).length+dq2,hits=done.filter(m=>prHit(m,MYPICK[m.id])).length+dq2;
   const intro=!PPV.USER?`Entra con tu cuenta para hacer tus pronósticos. <a href="#login">Entrar</a>`:PPV.IS_ARCHIVE?"Esta temporada ya terminó: aquí ves cómo te fue.":canPick()?"Elige quién gana cada serie (todas o solo las que quieras) y luego haz lock in para fijarlas. Tienes hasta el jueves a las 12:00 a.m. de cada semana; después del lock in ya no se pueden cambiar. Los picks de los demás se ven al terminar cada serie.":"Tu rol no puede hacer pronósticos.";
   document.getElementById("prBody").innerHTML=`<p class="pr-intro">${intro}</p>
     ${done.length?`<div class="pr-bar"><span class="pr-score num">${hits}<small>/ ${made} aciertos</small></span><div class="pr-acts"><button type="button" class="btn ghost sh-sm" data-sharek="picks" data-arg="${prWeek}" ${made?"":"disabled"}>⤴ Compartir mis pronosticos</button></div></div>`:""}
