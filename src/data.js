@@ -39,7 +39,7 @@ export function pickSeason(seasons) {
 
 export async function loadSeason(season, session) {
   const sid = season.id
-  const [settingsQ, confsQ, stQ, matchesQ, stats, rosters, pool, orderQ, picksQ, txQ, waiversQ, escQ, seasonsAll, nickQ, postsQ, predQ, predTabQ, repPendQ, cardDefsQ, cardTableQ, myLedgerQ, restQ, itemsQ, coinsQ, predLockQ] = await Promise.all([
+  const [settingsQ, confsQ, stQ, matchesQ, stats, rosters, pool, orderQ, picksQ, txQ, waiversQ, escQ, seasonsAll, nickQ, postsQ, predQ, predTabQ, predWkQ, repPendQ, cardDefsQ, cardTableQ, myLedgerQ, restQ, itemsQ, coinsQ, predLockQ] = await Promise.all([
     supabase.from("league_settings").select("*").eq("season_id", sid).maybeSingle(),
     supabase.from("conferences").select("*").eq("season_id", sid).order("sort"),
     supabase.from("season_teams").select("*, team:team_id(id,name,user_id,coach_title,favorite_pokemon,logo,champions_id)").eq("season_id", sid),
@@ -57,6 +57,7 @@ export async function loadSeason(season, session) {
     supabase.from("posts").select("*").or(`season_id.is.null,season_id.eq.${sid}`).order("pinned", { ascending: false }).order("created_at", { ascending: false }).limit(12),
     supabase.from("predictions").select("match_id,user_id,pick").eq("season_id", sid),
     supabase.rpc("prediction_table", { p_season: sid }),
+    supabase.rpc("prediction_table_weeks", { p_season: sid }),
     supabase.from("reports").select("match_id").eq("season_id", sid).eq("status", "pending"),
     supabase.from("card_defs").select("*").order("sort"),
     supabase.rpc("card_table", { p_season: sid }),
@@ -180,7 +181,7 @@ export async function loadSeason(season, session) {
   Object.keys(COPIES).forEach(n => { const c = COPIES[n], taken = (OWNERS[n] || []).length; c.taken = taken; c.next = (POINTS[n] ?? 0) + c.surcharge * taken })
   const NICKS = {}
   ;(nickQ.data || []).forEach(x => { const i = IDX[x.team_id]; if (i == null) return; (NICKS[i] = NICKS[i] || {})[x.pokemon_name] = x.nickname })
-  const PREDS = predQ.data || [], PRED_TABLE = predTabQ.data || []
+  const PREDS = predQ.data || [], PRED_TABLE = predTabQ.data || [], PRED_WEEKS = predWkQ.data || []
   const POSTS = postsQ.data || []
   const CHAMPIONS_ID = {}; TEAMS.forEach((t, i) => { if (t.champions_id) CHAMPIONS_ID[i] = t.champions_id })
 
@@ -284,7 +285,7 @@ export async function loadSeason(season, session) {
       evs.sort((a, b) => new Date(a.at) - new Date(b.at))
       return evs[0] || null
     })(), ME, ROLES, ROLE: role, PERMS, USER: session?.user || null,
-    COPIES, OWNERS, MON_ID, NICKS, PREDS, PRED_TABLE, POSTS, ALL_MATCHES: matchesQ.data || [],
+    COPIES, OWNERS, MON_ID, NICKS, PREDS, PRED_TABLE, PRED_WEEKS, POSTS, ALL_MATCHES: matchesQ.data || [],
     THEME: { rojo: CONF.rojo.hex, verde: CONF.azul.hex, volt: theme.accent || "#FFB62E", azul: theme.immune || null },
     IS_ARCHIVE: !season.is_active, HAS_GAMES: RAW_MATCHES.length > 0
   }

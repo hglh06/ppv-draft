@@ -679,6 +679,9 @@ export async function renderAdmin(P, ui) {
         </tbody></table></div>
         <div class="acts"><button class="btn ghost sm" id="kTierAdd">+ Agregar rango</button><button class="btn" id="kPredSave">Guardar pronosticos</button>
           <span style="margin-left:auto;display:flex;gap:8px;align-items:center"><input id="kPredWeek" class="inp" type="number" min="1" style="width:110px" placeholder="Jornada"><button class="btn ghost sm" id="kPredPay">Pagar jornada</button></span></div></div>
+      <div class="card-a" style="border-color:var(--azul)"><h3>Aciertos de pronosticos</h3>
+        <p class="hint">Aciertos / pronosticos de cada persona por semana (solo series terminadas) y el total de la temporada. En verde, el mejor de cada semana.</p>
+        ${window.__predMatrixHTML ? window.__predMatrixHTML(0) : ""}</div>
       <div class="card-a"><h3>Equipos</h3>
         <div class="atbl-w"><table class="atbl"><thead><tr><th>Equipo</th><th>Monedas</th><th>En la mano</th><th>Usadas</th><th>Ajustar monedas</th></tr></thead><tbody>
         ${st.map(x => { const tid = x.team_id, h = hand.filter(c => c.team_id === tid)

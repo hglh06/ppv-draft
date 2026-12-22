@@ -1655,12 +1655,28 @@ function pickRows(){const ms=MATCHES;
     .sort((a,b)=>b.ok-a.ok||(a.tot?a.ok/a.tot:0)-(b.tot?b.ok/b.tot:0)||a.t.n.localeCompare(b.t.n));
   rows.forEach((r,k)=>r.pos=k&&rows[k-1].ok===r.ok?rows[k-1].pos:k+1);
   return {revW:[],ms,rows,lab:`${rows.length} participantes · ${ms.length} series jugadas`};}
+/* aciertos por semana: una fila por persona, una columna por semana y el total */
+function predMatrix(sortW){
+  const data=PPV.PRED_WEEKS||[],weeks=[...new Set(data.map(r=>r.week))].sort((a,b)=>a-b),by={};
+  data.forEach(r=>{const o=by[r.user_id]=by[r.user_id]||{uid:r.user_id,label:r.label,team_id:r.team_id,w:{},ok:0,tot:0};o.w[r.week]={h:r.hits,t:r.total};o.ok+=r.hits;o.tot+=r.total;});
+  const rows=Object.values(by).map(o=>{const ti=TEAMS.findIndex(t=>t.id===o.team_id);return {...o,t:ti>=0?TEAMS[ti]:{n:o.label,c:CKEYS[0],ph:true,h:[200,230],ab:"",w:0,l:0,d:0}};});
+  const key=r=>sortW?(r.w[sortW]?.h??-1):r.ok,tk=r=>sortW?(r.w[sortW]?.t||0):r.tot;
+  rows.sort((a,b)=>key(b)-key(a)||(tk(a)?key(a)/tk(a):0)-(tk(b)?key(b)/tk(b):0)||a.t.n.localeCompare(b.t.n));
+  rows.forEach((r,k)=>r.pos=k&&key(rows[k-1])===key(r)?rows[k-1].pos:k+1);
+  const best={};weeks.forEach(w=>{best[w]=Math.max(0,...rows.map(r=>r.w[w]?.h||0));});
+  return {weeks,rows,best};}
+function predMatrixHTML(sortW){const {weeks,rows,best}=predMatrix(sortW),me=PPV.USER?PPV.USER.id:null;
+  if(!rows.length)return `<div class="empty">Cuando termine la primera serie con pronosticos, aqui aparece la tabla de aciertos.</div>`;
+  return `<div class="table pr-mx" style="--c:var(--volt)"><div class="rows"><table class="st pr-st"><thead><tr><th class="l">#</th><th class="l">Trainer</th>${weeks.map(w=>`<th class="${sortW===w?"sel":""}" title="Aciertos de la semana ${w}">S${w}</th>`).join("")}<th class="${!sortW?"sel":""}">Total</th><th>%</th></tr></thead><tbody>${rows.map(r=>`<tr class="${r.pos<=3?"in":"out"}${r.uid===me?" mine":""}" style="--c:${CONF[r.t.c].v}"><td class="pos l">${r.pos}</td><td class="l"><span class="tm">${crest(r.t)}<span class="nm"><span class="full">${esc(r.t.n)}</span></span>${r.uid===me?'<span class="you">Tu</span>':""}</span></td>${weeks.map(w=>{const c=r.w[w];return `<td class="wk${c&&c.h===best[w]&&best[w]>0?" best":""}${sortW===w?" sel":""}">${c?`<b>${c.h}</b><small>/${c.t}</small>`:"—"}</td>`;}).join("")}<td class="${!sortW?"sel":""}"><b>${r.ok}</b><small>/${r.tot}</small></td><td>${r.tot?Math.round(r.ok/r.tot*100):0}%</td></tr>`).join("")}</tbody></table></div></div>`;}
+window.__predMatrixHTML=predMatrixHTML;
+let prSortW=0;
 function renderPickTable(){const {ms,rows,lab:tabLab}=pickRows();
   const lab=document.getElementById("prTabLabel"),box_=document.getElementById("prTable");
   document.getElementById("prTabShare").hidden=!rows.length;
   if(!rows.length){lab.textContent="Aun sin aciertos";box_.innerHTML=`<div class="empty">Cuando termine la primera serie con pronosticos, aqui aparece la tabla de aciertos.</div>`;return;}
-  lab.textContent=tabLab;const me=PPV.USER?PPV.USER.id:null;
-  box_.innerHTML=`<div class="table" style="--c:var(--volt)"><div class="rows"><table class="st pr-st"><thead><tr><th class="l">#</th><th class="l">Trainer</th><th>Aciertos</th><th>%</th></tr></thead><tbody>${rows.map(r=>`<tr class="${r.pos<=3?"in":"out"}${r.uid===me?" mine":""}" style="--c:${CONF[r.t.c].v}"><td class="pos l">${r.pos}</td><td class="l"><span class="tm">${crest(r.t)}<span class="nm"><span class="full">${esc(r.t.n)}</span></span>${r.uid===me?'<span class="you">Tu</span>':""}</span></td><td>${r.ok}/${r.tot}</td><td>${r.tot?Math.round(r.ok/r.tot*100):0}%</td></tr>`).join("")}</tbody></table></div></div>`;}
+  lab.textContent=tabLab;const wks=predMatrix(0).weeks;if(prSortW&&!wks.includes(prSortW))prSortW=0;
+  box_.innerHTML=`<div class="pr-sort" role="group" aria-label="Ordenar tabla"><span class="label">Ordenar por</span><button type="button" class="${!prSortW?"on":""}" data-prsort="0">General</button>${wks.map(w=>`<button type="button" class="${prSortW===w?"on":""}" data-prsort="${w}">Semana ${w}</button>`).join("")}</div>${predMatrixHTML(prSortW)}<p class="hint pr-mx-hint">Cada semana muestra aciertos / pronósticos de series ya terminadas. En verde, el mejor de la semana.</p>`;
+  box_.querySelectorAll("[data-prsort]").forEach(b=>b.onclick=()=>{prSortW=+b.dataset.prsort;renderPickTable();});}
 document.getElementById("prWeeks").innerHTML=Array.from({length:WEEKS},(_,i)=>`<button type="button" data-w="${i+1}"><small>Semana</small>${i+1}</button>`).join("");
 document.getElementById("prWeeks").addEventListener("click",e=>{const b=e.target.closest("button[data-w]");if(!b)return;prWeek=+b.dataset.w;renderPicks();});
 document.getElementById("prBody").addEventListener("click",async e=>{
