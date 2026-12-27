@@ -521,13 +521,13 @@ function restCard(me) {
 function predCoinsNote() {
   const R = P.RULES
   if (!R.cards_enabled || !R.pred_coins_enabled || P.IS_ARCHIVE) return
-  const tiers = (R.pred_coin_tiers || []).filter(t => t.coins > 0).slice().sort((a, b) => a.pct - b.pct)
-  const host = document.querySelector("#page-pronosticos .s-body"); if (!host || !tiers.length || host.querySelector(".pred-coins")) return
+  const top = +R.pred_top_coins || 0
+  const host = document.querySelector("#page-pronosticos .s-body"); if (!host || !top || host.querySelector(".pred-coins")) return
   const mine = (P.MY_LEDGER || []).filter(l => /^pred_w/.test(l.reason))
   const n = document.createElement("section"); n.className = "pred-coins"
   n.innerHTML = `<div class="label">Premio en monedas del Emporio</div>
-    <div class="pc-tiers">${tiers.map(t => `<span><b>${t.pct}%</b> de aciertos <i>→</i> <b class="c">+${t.coins}</b> ${t.coins === 1 ? "moneda" : "monedas"}</span>`).join("")}</div>
-    <p>Se cobra al terminar cada jornada, con al menos ${R.pred_min_picks || 1} pronosticos. Tu propia serie no cuenta.${mine.length ? ` Llevas <b>${mine.reduce((s, l) => s + l.delta, 0)}</b> monedas ganadas pronosticando.` : ""} <a href="#emporio">Ir al Emporio</a></p>`
+    <div class="pc-tiers"><span>El que <b>más le atine</b> en la jornada <i>→</i> <b class="c">+${top}</b> ${top === 1 ? "moneda" : "monedas"}</span></div>
+    <p>Se cobra al terminar cada jornada, con al menos ${R.pred_min_picks || 1} pronósticos. Si hay empate, cobran todos los empatados. Tu propia serie no cuenta.${mine.length ? ` Llevas <b>${mine.reduce((s, l) => s + l.delta, 0)}</b> monedas ganadas pronosticando.` : ""} <a href="#emporio">Ir al Emporio</a></p>`
   host.prepend(n)
 }
 

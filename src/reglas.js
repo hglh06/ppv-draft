@@ -24,7 +24,6 @@ function chapters(P) {
   const sur = surcharge(P), slotPrice = R.extra_slot_price, faints = n(R.rest_after_faints, 10)
   const loss2 = n(R.coins_per_series_loss, 2), loss1 = n(R.coins_loss_close, 1)
   const general = R.season_format !== "conferences", confs = (P.CKEYS || []).map(k => P.CONF?.[k]?.name).filter(Boolean)
-  const tiers = (R.pred_coin_tiers || []).slice().sort((a, b) => b.pct - a.pct)
   const B = s => `<b>${s}</b>`
   return [
     { t: "Generalidades de la liga", a: [
@@ -109,9 +108,9 @@ function chapters(P) {
       `Todos ven el tipo y el tier de las cartas de cada equipo, boca abajo. La carta se revela cuando se usa; quien la usa avisa a su rival, y si es de Caos, a toda la liga.`,
       { h: "Pronósticos" },
       `Cada entrenador elige quién gana las series de la jornada que quiera y luego hace lock in para fijarlas. Hay que hacer lock in antes del jueves a las 12:00 a.m. (hora del centro de México) de cada semana; después del lock in ya no se pueden cambiar. Los pronósticos de los demás se ven cuando termina cada serie.`,
-      R.pred_coins_enabled && tiers.length
-        ? { p: `Al terminar la jornada, cada equipo cobra monedas según el porcentaje de pronósticos que acertó (la serie propia no cuenta). Para cobrar hay que pronosticar al menos ${n(R.pred_min_picks, 1)} series:`, ul: tiers.map(x => `${x.pct}% o más de aciertos: ${pl(x.coins, "moneda", "monedas")}.`) }
-        : `Al terminar la jornada, cada equipo cobra monedas según el porcentaje de pronósticos que acertó; la serie propia no cuenta. Los porcentajes, las monedas de cada rango y el mínimo de pronósticos para cobrar se anuncian antes de comenzar la liga.`,
+      R.pred_coins_enabled && n(R.pred_top_coins, 0)
+        ? `Al terminar cada jornada, ${B(`el que más pronósticos acierte gana ${pl(n(R.pred_top_coins, 0), "moneda", "monedas")}`)}. Si hay empate, cobran todos los empatados. La serie propia no cuenta y para cobrar hay que pronosticar al menos ${n(R.pred_min_picks, 1)} series.`
+        : `Al terminar cada jornada, el que más pronósticos acierte gana monedas; si hay empate, cobran todos los empatados. La serie propia no cuenta.`,
     ] },
     { t: "Descalificaciones", a: [
       { p: `Una descalificación (DQ) no suma puntos en la tabla y cuenta como -1 en la diferencia de games. Recibe una DQ quien:`, ul: [

@@ -672,15 +672,13 @@ export async function renderAdmin(P, ui) {
         <div class="acts"><button class="btn" id="kSave">Guardar reglas</button><button class="btn ghost" id="kDeal">Repartir cartas iniciales</button></div>
         <p class="hint">"Repartir cartas iniciales" da a cada equipo inscrito ${settings.cards_starting ?? 2} cartas tier I al azar. A quien ya recibio las suyas no le vuelve a dar.</p></div>
       <div class="card-a" style="border-color:var(--azul)"><h3>Monedas por pronosticos</h3>
-        <p class="hint">Al terminar todas las series de una jornada, cada equipo cobra segun el porcentaje de pronosticos que acerto esa jornada. Se toma el rango mas alto que alcance. Su propia serie no cuenta. Si una serie se atrasa, puedes pagar la jornada a mano; cuando se complete, se vuelve a calcular sola.</p>
+        <p class="hint">Al terminar todas las series de una jornada, cobran los que mas aciertos tengan esa jornada; si hay empate, cobran todos los empatados. Su propia serie no cuenta. Si una serie se atrasa, puedes pagar la jornada a mano; cuando se complete, se vuelve a calcular sola.</p>
         <div class="fgrid">
           <label class="fld chk"><input name="pred_coins_enabled" type="checkbox" ${settings.pred_coins_enabled ? "checked" : ""}><span>Dar monedas por pronosticos</span></label>
+          <label class="fld"><span>Monedas para los que mas acierten en la jornada</span>${num("pred_top_coins", settings.pred_top_coins ?? 1)}</label>
           <label class="fld"><span>Minimo de pronosticos en la jornada para cobrar</span>${num("pred_min_picks", settings.pred_min_picks ?? 4, 1)}</label>
         </div>
-        <div class="atbl-w" style="margin-top:12px"><table class="atbl" id="kTiers"><thead><tr><th>Desde (% de aciertos)</th><th>Monedas</th><th></th></tr></thead><tbody>
-        ${(settings.pred_coin_tiers?.length ? settings.pred_coin_tiers : [{ pct: 50, coins: 1 }, { pct: 75, coins: 2 }, { pct: 100, coins: 3 }]).slice().sort((a, b) => a.pct - b.pct).map(tierRow).join("")}
-        </tbody></table></div>
-        <div class="acts"><button class="btn ghost sm" id="kTierAdd">+ Agregar rango</button><button class="btn" id="kPredSave">Guardar pronosticos</button>
+        <div class="acts"><button class="btn" id="kPredSave">Guardar pronosticos</button>
           <span style="margin-left:auto;display:flex;gap:8px;align-items:center"><input id="kPredWeek" class="inp" type="number" min="1" style="width:110px" placeholder="Jornada"><button class="btn ghost sm" id="kPredPay">Pagar jornada</button></span></div></div>
       <div class="card-a" style="border-color:var(--azul)"><h3>Aciertos de pronosticos</h3>
         <p class="hint">Aciertos / pronosticos de cada persona por semana (solo series terminadas) y el total de la temporada. En verde, el mejor de cada semana.</p>
@@ -740,10 +738,8 @@ export async function renderAdmin(P, ui) {
         if (b.id === "kTierAdd") { body.querySelector("#kTiers tbody").insertAdjacentHTML("beforeend", tierRow({ pct: "", coins: "" })); return }
         if (b.dataset.tdel !== undefined) { b.closest("tr").remove(); return }
         if (b.id === "kPredSave") {
-          const tiers = [...body.querySelectorAll("#kTiers tr[data-tier]")].map(tr => ({ pct: parseFloat(tr.querySelector("[data-tp]").value), coins: parseInt(tr.querySelector("[data-tc]").value, 10) }))
-            .filter(t => !isNaN(t.pct) && !isNaN(t.coins)).map(t => ({ pct: Math.min(100, Math.max(0, t.pct)), coins: Math.max(0, t.coins) })).sort((a, b) => a.pct - b.pct)
-          if (new Set(tiers.map(t => t.pct)).size !== tiers.length) return toast("Hay dos rangos con el mismo porcentaje.")
-          const row = { pred_coins_enabled: body.querySelector('[name="pred_coins_enabled"]').checked, pred_min_picks: Math.max(1, parseInt(body.querySelector('[name="pred_min_picks"]').value, 10) || 1), pred_coin_tiers: tiers }
+          const row = { pred_coins_enabled: body.querySelector('[name="pred_coins_enabled"]').checked, pred_min_picks: Math.max(1, parseInt(body.querySelector('[name="pred_min_picks"]').value, 10) || 1),
+            pred_top_coins: Math.max(0, parseInt(body.querySelector('[name="pred_top_coins"]').value, 10) || 0) }
           const { error } = settings.id ? await supabase.from("league_settings").update(row).eq("id", settings.id) : await supabase.from("league_settings").insert({ ...row, season_id: sid })
           if (error) throw error
           refreshSite("Monedas por pronosticos guardadas.")
@@ -751,7 +747,7 @@ export async function renderAdmin(P, ui) {
         if (b.id === "kPredPay") {
           const w = parseInt(body.querySelector("#kPredWeek").value, 10); if (!w) return toast("Escribe la jornada.")
           if (!confirm(`¿Pagar las monedas de pronosticos de la jornada ${w}? Se recalcula si ya se habia pagado.`)) return
-          const n = await rpc("admin_pay_pred_coins", { p_season: sid, p_week: w }); toast(n ? `${n} equipos cobraron.` : "Nadie alcanzo un rango (o el Emporio o los pronosticos estan apagados)."); cardsTab()
+          const n = await rpc("admin_pay_pred_coins", { p_season: sid, p_week: w }); toast(n ? `${n} equipo${n === 1 ? "" : "s"} cobraron.` : "Nadie cobro (no hay aciertos, o el Emporio o los pronosticos estan apagados)."); cardsTab()
         }
         if (b.id === "kDeal") {
           if (!confirm("¿Repartir las cartas iniciales a todos los equipos inscritos?")) return
