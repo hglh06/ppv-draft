@@ -1473,6 +1473,7 @@ img.shiny{filter:drop-shadow(0 0 6px #ffe68a88)}
 .emp-prod-n{font-size:.78rem;color:var(--mute)}
 .emp-prod-buy{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:10px;border-top:1px solid var(--line)}
 .emp-tn{display:block;font:700 .7rem var(--f-label);letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.emp-closed{margin:0 0 16px;padding:12px 16px;border:1px solid var(--line);border-left:3px solid var(--volt);border-radius:10px;background:var(--panel,rgba(255,255,255,.03));color:var(--ink,#eee);font-weight:600}
 .emp-why{font:700 .72rem var(--f-label);letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
 .emp-price{font-family:var(--f-display);font-weight:900;font-size:1.9rem;line-height:1;color:var(--volt)}
 .emp-price small{font:700 .6rem var(--f-label);letter-spacing:.14em;color:var(--mute);margin-left:4px;text-transform:uppercase}

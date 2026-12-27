@@ -650,10 +650,13 @@ export async function renderAdmin(P, ui) {
           <label class="fld"><span>Precio tier I (basica)</span>${num("card_price_t1", settings.card_price_t1 ?? 2)}</label>
           <label class="fld"><span>Precio tier II (intermedia)</span>${num("card_price_t2", settings.card_price_t2 ?? 4)}</label>
           <label class="fld"><span>Precio tier III (dura)</span>${num("card_price_t3", settings.card_price_t3 ?? 7)}</label>
+          <label class="fld"><span>Monedas por ganar una serie (2-0 o 2-1)</span>${num("coins_per_series_win", settings.coins_per_series_win ?? 0)}</label>
           <label class="fld"><span>Monedas por perder 2-0</span>${num("coins_per_series_loss", settings.coins_per_series_loss ?? 2)}</label>
           <label class="fld"><span>Monedas por perder 2-1 (vacio = igual que 2-0)</span><input name="coins_loss_close" type="number" min="0" value="${settings.coins_loss_close ?? ""}"></label>
           <label class="fld"><span>Monedas por cada game perdido (0 = no)</span>${num("coins_per_game_loss", settings.coins_per_game_loss ?? 0)}</label>
           <label class="fld chk"><input name="coins_in_playoffs" type="checkbox" ${settings.coins_in_playoffs ? "checked" : ""}><span>Tambien se ganan monedas en playoffs</span></label>
+          <div class="fld" style="grid-column:1/-1"><span>Días en que se venden sobres (hora CDMX · ninguno marcado = todos los días)</span>
+            <div style="display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:6px">${["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((d, i) => `<label class="chk" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" data-shopday="${i + 1}" ${(settings.card_shop_days || []).includes(i + 1) ? "checked" : ""}>${d}</label>`).join("")}</div></div>
           <label class="fld"><span>Maximo de cartas en la mano</span>${num("cards_max_hand", settings.cards_max_hand ?? 3, 1)}</label>
           <label class="fld"><span>Cartas basicas al empezar</span>${num("cards_starting", settings.cards_starting ?? 2)}</label>
           <label class="fld"><span>Precio de la Poción (vacío = todavía no se vende)</span><input name="revive_price" type="number" min="0" value="${settings.revive_price ?? ""}"></label>
@@ -724,7 +727,8 @@ export async function renderAdmin(P, ui) {
           const f = n => body.querySelector(`[name="${n}"]`), n = k => Math.max(0, parseInt(f(k).value, 10) || 0)
           const row = { cards_enabled: f("cards_enabled").checked, coins_in_playoffs: f("coins_in_playoffs").checked,
             card_price_t1: n("card_price_t1"), card_price_t2: n("card_price_t2"), card_price_t3: n("card_price_t3"),
-            coins_per_series_loss: n("coins_per_series_loss"), coins_per_game_loss: n("coins_per_game_loss"),
+            coins_per_series_win: n("coins_per_series_win"), coins_per_series_loss: n("coins_per_series_loss"), coins_per_game_loss: n("coins_per_game_loss"),
+            card_shop_days: (d => d.length ? d : null)([...body.querySelectorAll("[data-shopday]:checked")].map(i => +i.dataset.shopday)),
             coins_loss_close: f("coins_loss_close").value === "" ? null : n("coins_loss_close"),
             cards_max_hand: Math.max(1, n("cards_max_hand")), cards_starting: n("cards_starting"),
             revive_price: f("revive_price").value === "" ? null : n("revive_price"), revive_max_per_team: f("revive_max_per_team").value === "" ? null : n("revive_max_per_team"), extra_slot_price: f("extra_slot_price").value === "" ? null : n("extra_slot_price"),

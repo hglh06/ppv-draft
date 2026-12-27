@@ -71,6 +71,15 @@ const myTeamId = () => P.TEAMS[P.ME]?.id
 const myHand = () => P.CARD_TABLE.filter(c => c.team_id === myTeamId() && c.status === "held")
 const myUsed = () => P.CARD_TABLE.filter(c => c.team_id === myTeamId() && c.status === "used")
 const open = () => !!P.RULES.cards_enabled && !P.IS_ARCHIVE
+// dias de venta de sobres (ISO 1 = lunes), en hora CDMX; vacio = todos los dias
+const DAY_N = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+const shopDays = () => (P.RULES.card_shop_days || []).filter(d => d >= 1 && d <= 7).sort((a, b) => a - b)
+const todayCDMX = () => ({ Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 })[new Intl.DateTimeFormat("en-US", { timeZone: "America/Mexico_City", weekday: "short" }).format(new Date())]
+export const shopOpen = () => !shopDays().length || shopDays().includes(todayCDMX())
+const listDays = a => a.length === 1 ? a[0] : a.slice(0, -1).join(", ") + " y " + a[a.length - 1]
+export const shopDaysText = () => { const d = shopDays(); if (!d.length) return ""
+  const run = d.every((x, i) => !i || x === d[i - 1] + 1) && d.length >= 3
+  return run ? `de ${DAY_N[d[0] - 1]} a ${DAY_N[d[d.length - 1] - 1]}` : `los ${listDays(d.map(x => DAY_N[x - 1] + (x >= 6 ? "s" : "")))}` }
 
 const pips = t => `<span class="pc-pips" title="Tier ${t}">${[1, 2, 3].map(i => `<i class="${i <= t ? "on" : ""}"></i>`).join("")}</span>`
 const seasonTag = () => `T${P.SEASON.number}${P.SEASON.subtitle ? " · " + P.SEASON.subtitle : ""}`
@@ -200,16 +209,16 @@ export function renderEmporio() {
   const active = P.CARD_DEFS.filter(d => d.active)
   const coins = n => `${n} moneda${n === 1 ? "" : "s"}`
   const chip = (k, v, label, color) => `<button type="button" class="emp-chip" data-fchip="${k}:${v}" ${color ? `style="--cc:${color}"` : ""}>${label}</button>`
-  const earn = `${R.coins_loss_close != null && R.coins_loss_close !== R.coins_per_series_loss ? `${coins(R.coins_per_series_loss)} si pierdes 2-0 y ${coins(R.coins_loss_close)} si pierdes 2-1` : `${coins(R.coins_per_series_loss)} por serie perdida`}${R.coins_per_game_loss ? ` + ${coins(R.coins_per_game_loss)} por game perdido` : ""}`
+  const earn = `${R.coins_per_series_win ? `${coins(R.coins_per_series_win)} por serie ganada, ` : ""}${R.coins_loss_close != null && R.coins_loss_close !== R.coins_per_series_loss ? `${coins(R.coins_per_series_loss)} si pierdes 2-0 y ${coins(R.coins_loss_close)} si pierdes 2-1` : `${coins(R.coins_per_series_loss)} por serie perdida`}${R.coins_per_game_loss ? ` + ${coins(R.coins_per_game_loss)} por game perdido` : ""}`
   const products = ORDER.flatMap(k => [1, 2, 3].map(t => {
     const n = active.filter(d => d.category === k && d.tier === t).length; if (!n) return ""
-    const p = price(k, t), why = !me ? "" : hand.length >= max ? "Mano llena" : P.MY_COINS < p ? "No te alcanza" : ""
+    const p = price(k, t), why = !me ? "" : !shopOpen() ? "Cerrado hoy" : hand.length >= max ? "Mano llena" : P.MY_COINS < p ? "No te alcanza" : ""
     return `<div class="emp-prod" data-fcat="${k}" data-ftier="${t}" style="--cc:${CATS[k].color}">
       <div class="emp-prod-art"><div class="emp-stack">${cardBack(k, t)}</div></div>
       <div class="emp-prod-info"><span class="label">${CATS[k].name}</span><h3>Tier ${ROMAN[t]}</h3><small class="emp-tn">${TIER_NAME[t]}</small>
         <span class="emp-prod-n">1 al azar de ${n} carta${n === 1 ? "" : "s"}</span></div>
       <div class="emp-prod-buy"><span class="emp-price num">${p}<small>monedas</small></span>
-        ${(open() && me) || noPrice ? (why ? `<span class="emp-why">${why}</span>` : `<button type="button" class="btn sm" data-buy="${k}|${t}">Comprar</button>`) : ""}</div></div>`
+        ${open() && me ? (why ? `<span class="emp-why">${why}</span>` : `<button type="button" class="btn sm" data-buy="${k}|${t}">Comprar</button>`) : ""}</div></div>`
   })).join("")
   el.innerHTML = `<section class="t-hero emp-hero"><div class="wrap"><div class="emp-hero-row"><div>
       <div class="label">Temporada ${P.SEASON.number} · ${esc(P.SEASON.subtitle || "")}</div><h1 class="cards-h1">Emporio</h1>
@@ -220,7 +229,8 @@ export function renderEmporio() {
       <div class="emp-fgroup"><span class="label">Tier</span>${chip("tier", "all", "Todos")}${[1, 2, 3].map(t => chip("tier", String(t), `Tier ${ROMAN[t]}`)).join("")}</div></div></div>
     <div class="wrap s-body emp-body">
       ${open() && P.USER && !me ? `<p class="hint">Tu cuenta no tiene equipo en esta temporada, así que no puedes comprar.</p>` : ""}
-      <section class="emp-sec" data-fsec><div class="emp-sec-h"><h2>Sobres</h2><span class="label">Cada sobre trae 1 carta al azar</span></div>
+      <section class="emp-sec" data-fsec><div class="emp-sec-h"><h2>Sobres</h2><span class="label">Cada sobre trae 1 carta al azar${shopDaysText() ? ` · se venden ${shopDaysText()} (hora CDMX)` : ""}</span></div>
+        ${open() && !shopOpen() ? `<p class="emp-closed">La tienda de sobres está cerrada hoy. Los sobres se venden ${shopDaysText()} (hora CDMX).</p>` : ""}
         <div class="emp-prods">${products}</div></section>
       ${R.rest_enabled || R.revive_price != null || slotLocked() ? reviveSec(me) : ""}
       ${me && (hand.length || myUsed().length) ? `<section class="emp-sec"><div class="emp-sec-h"><h2>Tu mano</h2><span class="label">Usa 1 por jornada · todos la verán</span></div>

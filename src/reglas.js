@@ -12,6 +12,12 @@ function surcharge(P) {
   return best ? +best[0] : null
 }
 
+// "de martes a jueves" o "los lunes y viernes"
+function shopDays(days) {
+  const N = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"], d = [...new Set(days)].filter(x => x >= 1 && x <= 7).sort((a, b) => a - b)
+  if (d.length >= 3 && d.every((x, i) => !i || x === d[i - 1] + 1)) return `de ${N[d[0] - 1]} a ${N[d[d.length - 1] - 1]}`
+  const w = d.map(x => N[x - 1] + (x >= 6 ? "s" : "")); return "los " + (w.length === 1 ? w[0] : w.slice(0, -1).join(", ") + " y " + w[w.length - 1])
+}
 function chapters(P) {
   const R = P.RULES || {}
   const pts = n(R.max_points, 90), roster = n(R.roster_size, 10), slots = Math.min(n(R.draft_slots, roster), roster)
@@ -91,10 +97,11 @@ function chapters(P) {
       R.rest_enabled === false ? null : `El contador también vuelve a 0 si el Pokémon cambia de equipo. Los faints de postemporada no cuentan.`,
       R.rest_enabled === false ? null : `Un Pokémon que tiene que descansar puede salvarse con una ${B("Poción")} del Emporio: juega normal y su contador vuelve a 0.`,
       { h: "Monedas" },
+      ...(n(R.coins_per_series_win, 0) ? [`Cada serie ganada en la temporada regular da ${B(pl(n(R.coins_per_series_win, 0), "moneda", "monedas"))}, sea 2-0 o 2-1.`] : []),
       `Cada serie perdida en la temporada regular da monedas según el marcador: perder ${B(`2-0 da ${pl(loss2, "moneda", "monedas")}`)} y perder ${B(`2-1 da ${pl(loss1, "moneda", "monedas")}`)}. Las monedas se suman solas cuando se aprueba el resultado.`,
       `También se ganan monedas con los pronósticos. Las monedas solo sirven en el Emporio.`,
       { h: "Emporio" },
-      `El Emporio es la tienda de la liga. Los sobres se compran a ciegas: eliges el tipo y el tier, y te toca una carta al azar de ese tipo y tier. Los precios están en el Emporio de la página.`,
+      `El Emporio es la tienda de la liga. Los sobres se compran a ciegas: eliges el tipo y el tier, y te toca una carta al azar de ese tipo y tier. Los precios están en el Emporio de la página.${(R.card_shop_days || []).length ? ` Los sobres solo se venden ${B(shopDays(R.card_shop_days))} (hora CDMX).` : ""}`,
       `El Emporio también vende la ${B("Poción")}${R.revive_price != null ? ` (${pl(R.revive_price, "moneda", "monedas")})` : ", al precio que fije el comisionado"}${slots < roster ? ` y el ${B(`espacio ${roster} del roster`)}${slotPrice != null ? ` por ${B(pl(slotPrice, "moneda", "monedas"))}` : ""} (una vez por equipo). Con el espacio extra se puede fichar un agente libre más o recibir un trade de más` : ""}.`,
       { h: "Tarjetas" },
       `Hay cartas de 5 tipos (Información, Limitar al rival, Ventaja propia, Mercado y Caos) y 3 tiers (I básica, II intermedia, III dura). Lo que hace cada carta está en el catálogo del Emporio.`,
